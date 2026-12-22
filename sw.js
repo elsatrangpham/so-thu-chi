@@ -1,0 +1,16 @@
+// Đổi VERSION mỗi lần cập nhật app.
+const VERSION = 'so-thu-chi-v1';
+const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/logic.js', 'js/csv.js', 'js/db.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k.startsWith('so-thu-chi-') && k !== VERSION) await caches.delete(k);
+  await self.clients.claim();
+})()));
+self.addEventListener('message', e => { if (e.data === 'update') self.skipWaiting(); });
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith((async () => {
+    const c = await caches.open(VERSION);
+    return await c.match(e.request, { ignoreSearch: true }) || (e.request.mode === 'navigate' && await c.match('./')) || fetch(e.request);
+  })());
+});
