@@ -80,3 +80,33 @@ test('kỳ thời gian', () => {
   assert.equal(L.periodDays(p('2026-12-22', 'year')), 365);
   assert.equal(L.monthTotals([T('in', 5, '2026-12-31', 'a'), T('in', 7, '2027-01-01', 'a')], p('2026-12-01', 'month')).in, 5);
 });
+test('số dư theo ngày cho sổ', () => {
+  const counts = [{ date: '2026-12-10', items: { a: 1000 } }, { date: '2026-12-15', items: { a: 500, b: 200 } }, { date: '2026-12-20', items: { a: 90 } }];
+  const tx = [T('out', 7, '2026-12-10', 'a'), T('out', 100, '2026-12-11', 'a'), T('xfer', 50, '2026-12-16', 'a', { dst: 'b' }), T('in', 30, '2026-12-16', null),
+    T('borrow', 5, '2026-12-20', 'a'), T('in', 11, '2026-12-21', 'a'), T('out', 1, '2026-12-01', 'b')];
+  assert.equal(L.balanceAt(tx, counts, 'a', '2026-12-09'), null); assert.equal(L.balanceAt(tx, counts, 'a', '2026-12-10'), 1000);
+  assert.equal(L.balanceAt(tx, counts, 'a', '2026-12-14'), 900); assert.equal(L.balanceAt(tx, counts, 'a', '2026-12-20'), 90); assert.equal(L.balanceAt(tx, counts, 'a', '2026-12-31'), 101);
+  const days = Array.from({ length: 31 }, (_, i) => L.addDays('2026-12-01', i)), on = L.balancesOn(tx, counts, ['a', 'b'], days.toReversed());
+  for (const d of days) { const v = ['a', 'b'].map(s => L.balanceAt(tx, counts, s, d)).filter(x => x !== null); assert.equal(on.get(d), v.length ? v.reduce((x, y) => x + y) : null, d); }
+  assert.equal(on.get('2026-12-16'), 700); assert.equal(on.get('2026-12-09'), null);
+  assert.equal(L.balancesOn(tx, counts, ['a'], ['2026-12-31']).get('2026-12-31'), 101);
+});
+test('bộ lọc kỹ', () => {
+  const l = [T('out', 10, 'd', 'a', { cat: 'x', note: 'Phở', person: 'An' }), T('in', 20, 'd', 'a', { cat: 'y', excl: true }), T('lend', 30, 'd', 'a', { person: ' an ' }), T('xfer', 40, 'd', 'a')];
+  const n = f => l.filter(L.txMatch(f)).map(t => t.amount);
+  assert.deepEqual(n({}), [10, 20, 30, 40]); assert.deepEqual(n({ type: 'debt' }), [30]); assert.deepEqual(n({ min: 20, max: 30 }), [20, 30]); assert.deepEqual(n({ person: 'AN' }), [10, 30]);
+  assert.deepEqual(n({ cat: 'x', note: 'phở' }), [10]); assert.deepEqual(n({ excl: true }), [20]); assert.deepEqual(n({ max: 0 }), []);
+});
+test('sửa nhiều khoản', () => {
+  const l = [T('out', 1, 'd', null, { id: '1', cat: 'x' }), T('in', 1, 'd', 'a', { id: '2', cat: 'y' }), T('xfer', 1, 'd', 'a', { id: '3', dst: 'b' }), T('xfer', 1, 'd', null, { id: '4', dst: 'b' }), T('lend', 1, 'd', 'b', { id: '5' }), T('collect', 1, 'd', 'b', { id: '6', loan: '5' })];
+  let r = L.bulkSource(l, 'a'); assert.deepEqual([r.put.map(t => t.id), r.same, r.skip], [['1', '4', '5', '6'], 1, 1]); assert.equal(r.put[1].src, 'a'); assert.equal(r.put[1].dst, 'b'); assert.equal(r.put[3].loan, '5');
+  r = L.bulkSource(l, 'b'); assert.equal(r.skip, 2); assert(r.put.every(t => t.type !== 'xfer')); // không tạo khoản chuyển từ b sang b
+  r = L.bulkSource(l, null); assert.deepEqual([r.put.map(t => t.id), r.same, r.skip], [['2', '5', '6'], 1, 2]);
+  r = L.bulkCat(l, { id: 'z', kind: 'out' }); assert.deepEqual([r.put.map(t => t.cat), r.skip], [['z'], 5]);
+  r = L.bulkExcl(l, true); assert.deepEqual([r.put.length, r.skip], [2, 4]); assert.equal(L.bulkExcl(l, false).same, 2);
+  r = L.bulkDelete(l, new Set(['5', '1'])); assert.deepEqual([r.n, r.linked], [2, 1]);
+  const m = new Map(l.map(t => [t.id, t])), run = ops => { for (const [, op, v] of ops) op === 'put' ? m.set(v.id, v) : m.delete(v); };
+  run(r.ops); assert.equal(m.size, 4); assert(!('loan' in m.get('6'))); run(r.undo); assert.equal(m.size, 6); assert.equal(m.get('6').loan, '5');
+  assert.equal(L.bulkDelete(l, new Set(['5', '6'])).linked, 0);
+});
+test('tên tháng', () => { assert.equal(L.monthName('2026-12'), 'Tháng 12/2026'); assert.equal(L.periodOf('2026-02-15', 'month').label, 'Tháng 2/2026'); });

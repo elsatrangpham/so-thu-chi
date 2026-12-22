@@ -4,7 +4,7 @@ export const iso = d => `${String(d.getFullYear()).padStart(4, '0')}-${p2(d.getM
 export const today = () => iso(new Date());
 export const dmy = s => s ? s.split('-').reverse().join('/') : '';
 export const monthOf = s => s.slice(0, 7);
-export const monthName = m => `Tháng ${+m.slice(5)}/${m.slice(0, 4)}`;
+export const monthName = m => `Tháng ${+m.slice(5, 7)}/${m.slice(0, 4)}`;
 export const daysIn = (y, m) => new Date(y, m, 0).getDate(); // m: 1-12
 export function addDays(s, n) {
   const [y, m, d] = s.split('-').map(Number);
@@ -164,4 +164,53 @@ export const inPeriod = (date, p) => date >= p.from && date <= p.to;
 export function periodDays(p) {
   const t = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
   return Math.round((t(p.to) - t(p.from)) / 864e5) + 1;
+}
+
+/** Số dư nguồn cuối ngày `date`: mốc đếm gần nhất tới ngày đó cộng các khoản sau mốc. null nếu chưa có mốc. */
+export const balanceAt = (txns, counts, src, date) => balance(txns, counts, src, date)?.amount ?? null;
+/** Số dư gộp cuối mỗi ngày cho nhiều nguồn, quét sổ một lần. Chỉ cộng nguồn đã có mốc đếm tới ngày đó. Trả Map ngày -> số | null. */
+export function balancesOn(txns, counts, srcs, dates) {
+  const days = [...new Set(dates)].sort(), out = new Map(days.map(d => [d, null])), moves = new Map(srcs.map(s => [s, new Map()]));
+  const add = (t, id) => { const m = moves.get(id); if (m) m.set(t.date, (m.get(t.date) || 0) + effect(t, id)); };
+  for (const t of txns) { add(t, t.src); if (t.type === 'xfer' && t.dst !== t.src) add(t, t.dst); }
+  for (const [s, m] of moves) {
+    const cs = countsOf(counts, s), ds = [...m.keys()].sort();
+    let i = 0, j = 0, bal = null;
+    for (const day of days) {
+      while (i < cs.length && cs[i].date <= day) bal = { at: cs[i].date, n: cs[i++].items[s] };
+      if (!bal) continue;
+      for (; j < ds.length && ds[j] <= day; j++) if (ds[j] > bal.at) bal.n += m.get(ds[j]);
+      out.set(day, (out.get(day) || 0) + bal.n);
+    }
+  }
+  return out;
+}
+
+/** Bộ lọc kỹ của sổ. f: { type, cat, min, max, person, note, excl }, ô trống là không lọc. fold: hàm bỏ dấu. */
+export function txMatch(f, fold = s => s.toLowerCase()) {
+  const debt = ['lend', 'borrow', 'collect', 'repay'], who = f.person && f.person.trim().toLowerCase(), note = f.note && fold(f.note.trim());
+  return t => (!f.type || (f.type === 'debt' ? debt.includes(t.type) : t.type === f.type)) && (!f.cat || t.cat === f.cat)
+    && (f.min == null || t.amount >= f.min) && (f.max == null || t.amount <= f.max)
+    && (!who || (t.person || '').trim().toLowerCase() === who) && (!note || fold(t.note || '').includes(note)) && (!f.excl || !!t.excl);
+}
+
+// Sửa nhiều khoản. Mỗi hàm trả { put: khoản đã sửa, same: số khoản vốn đã đúng, skip: số khoản không áp dụng được }.
+const bulk = (list, fn) => { const r = { put: [], same: 0, skip: 0 }; for (const t of list) { const x = fn(t); x === t ? r.same++ : x ? r.put.push(x) : r.skip++; } return r; };
+/** Khoản chuyển tiền đủ hai nguồn thì bỏ qua; thiếu một đầu thì điền đầu còn thiếu nếu hai đầu khác nhau. */
+export const bulkSource = (list, src) => bulk(list, t => {
+  if (t.type !== 'xfer') return (t.src || null) === src ? t : { ...t, src };
+  if (!src || (t.src && t.dst)) return null;
+  const k = t.src ? 'dst' : 'src';
+  return t.src === src || t.dst === src ? null : { ...t, [k]: src };
+});
+export const bulkCat = (list, cat) => bulk(list, t => t.type !== cat.kind ? null : t.cat === cat.id ? t : { ...t, cat: cat.id });
+export const bulkExcl = (list, excl) => bulk(list, t => t.type !== 'in' && t.type !== 'out' ? null : !!t.excl === excl ? t : { ...t, excl });
+/** Xoá nhiều khoản và gỡ liên kết `loan` ở các khoản trả nợ còn lại. undo trả mọi thứ về như cũ. */
+export function bulkDelete(txns, ids) {
+  const gone = txns.filter(t => ids.has(t.id)), linked = txns.filter(t => t.loan && ids.has(t.loan) && !ids.has(t.id));
+  return {
+    n: gone.length, linked: linked.length,
+    ops: [...gone.map(t => ['txns', 'del', t.id]), ...linked.map(({ loan, ...t }) => ['txns', 'put', t])],
+    undo: [...gone, ...linked].map(t => ['txns', 'put', t]),
+  };
 }

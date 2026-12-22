@@ -1,7 +1,7 @@
 // Khởi động app và các sự kiện chung.
 import { S, load, commit } from './db.js';
 import { $, esc, today, U, sheets, cats, toast, refresh, ACT, render } from './core.js';
-import { bookBody, book } from './book.js';
+import { bookBody, pickPeriod } from './book.js';
 import './home.js';
 import './count.js';
 import './more.js';
@@ -19,7 +19,7 @@ import './backup.js';
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act]?.(b.dataset); });
 document.addEventListener('change', e => {
   const k = e.target.dataset.ch, v = e.target.value;
-  if (k === 'month') { U.month = v; U.calDay = ''; render(); }
+  if (k === 'month') pickPeriod(v);
   if (k === 'filter') { U.filter = v; render(); }
   if (k === 'repMonth') { U.repMonth = v; sheets.at(-1).draw(); }
 });
