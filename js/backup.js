@@ -28,7 +28,7 @@ export function validBackup(d) {
     && d.txns.every(t => ['in', 'out', 'xfer', ...Object.keys(DEBT)].includes(t.type) && pos(t.amount) && isDate(t.date))
     && d.counts.every(c => isDate(c.date) && obj(c.items) && Object.values(c.items).every(Number.isSafeInteger))
     && [...d.sources, ...d.cats].every(x => typeof x.name === 'string') && d.budgets.every(b => pos(b.amount))
-    && d.recurring.every(r => isDate(r.start) && UNIT[r.unit] && pos(r.every) && Number.isSafeInteger(r.done) && pos(r.amount));
+    && d.recurring.every(r => isDate(r.start) && UNIT[r.unit] && pos(r.every) && Number.isSafeInteger(r.done) && pos(r.amount) && (r.until == null || isDate(r.until)) && (r.times == null || pos(r.times)));
 }
 export const restore = () => pickFile('.json,application/json,text/plain', async file => {
   let d;

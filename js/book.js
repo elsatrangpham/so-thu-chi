@@ -56,7 +56,7 @@ export function bookList(whole) {
   const q = plain(U.find.trim()), qn = q.replace(/\./g, ''), p = period(), f = adv(), ok = narrow(f) ? L.txMatch(f, plain) : () => true;
   const byDate = q && p.unit !== 'filter' ? () => true : !q && !whole && U.calDay ? t => t.date === U.calDay : t => L.inPeriod(t.date, p);
   return txns().filter(t => byDate(t) && inFilter(t) && ok(t)
-    && (!q || plain(`${label(t)} ${t.note || ''}`).includes(q) || (/^\d+$/.test(qn) && String(t.amount).includes(qn)))).sort(newest);
+    && (!q || plain(`${label(t)} ${t.person || ''} ${t.note || ''}`).includes(q) || (/^\d+$/.test(qn) && String(t.amount).includes(qn)))).sort(newest);
 }
 function chips() {
   if (!advOn()) return '';
@@ -145,7 +145,7 @@ export function bookBody() {
 }
 export function book() {
   const p = period(), n = chips();
-  return `<div class="head bookh"><h1>Sổ giao dịch</h1>${S.txns.size ? `<button class="link" data-act="selMode">${U.sel ? 'Xong' : 'Chọn'}</button>` : ''}</div><div class="tight"><input id="find" type="search" placeholder="Tìm nhóm, ghi chú, số tiền" aria-label="Tìm trong mọi tháng" value="${esc(U.find)}">
+  return `<div class="head bookh"><h1>Sổ giao dịch</h1>${S.txns.size ? `<button class="link" data-act="selMode">${U.sel ? 'Xong' : 'Chọn'}</button>` : ''}</div><div class="tight"><input id="find" type="search" placeholder="Tìm nhóm, người, ghi chú, số tiền" aria-label="Tìm trong mọi tháng" value="${esc(U.find)}">
   <div class="srcf"><select data-ch="filter" aria-label="Lọc nguồn tiền">${srcOpts(U.filter)}</select><button class="btn alt" data-act="filterForm" aria-pressed="${!!n}">Lọc</button></div>${n}
   ${U.find ? `<p class="sub">${p.unit === 'filter' ? 'Đang tìm trong khoảng ngày của bộ lọc' : 'Đang tìm trong mọi tháng'}</p>` : p.unit === 'filter' ? '<p class="sub">Đang xem khoảng ngày của bộ lọc</p>' : periodPick(p)}</div><div id="book">${bookBody()}</div>`;
 }

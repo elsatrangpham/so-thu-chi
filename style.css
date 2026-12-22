@@ -150,3 +150,15 @@ nav button{white-space:nowrap}
 .sela{display:grid;grid-template-columns:repeat(4,auto);gap:6px}.sela button{min-height:44px;border-radius:12px;border:1px solid var(--edge);background:var(--brand);color:var(--on);text-align:center;font-size:14px;font-weight:600;white-space:nowrap;padding:0 4px}
 .selbar :disabled{opacity:.45}
 body:has(.selbar) main{padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}body:has(.selbar)>#toast{bottom:calc(env(safe-area-inset-bottom) + 116px)}
+
+/* máy tính trong ô số tiền, vay nợ từng khoản, khoản định kỳ */
+.ops{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
+.ops button{color:var(--ink);min-height:44px;border-radius:12px;background:var(--card);border:1px solid var(--edge);text-align:center;font-size:20px;font-weight:600}
+.calc output{display:block;margin-top:8px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.calc output:empty{display:none}
+input.big.expr{font-size:22px!important}
+.loan .io{padding:10px 0;border-bottom:1px solid var(--line)}.loan .io:last-child{border-bottom:0}
+.loan .row:not(:first-child){padding-left:14px}.loan .row:not(:first-child) b{font-weight:500}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.three .btn{padding:11px 4px}
+.head.due{align-items:flex-start}
+.ahead ol{margin:0;padding-left:24px;columns:2}.ahead li{padding:3px 0}
+[data-loan]:empty{display:none}
