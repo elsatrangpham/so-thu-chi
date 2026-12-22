@@ -148,7 +148,7 @@ export function periodOf(date, unit) {
   const [y, m, d] = date.split('-').map(Number), mk = (from, to, label) => ({ unit, from, to, key: `${unit}:${from}`, label });
   if (unit === 'day') return mk(date, date, dmy(date));
   if (unit === 'week') { const from = addDays(date, -((new Date(y, m - 1, d).getDay() + 6) % 7)), to = addDays(from, 6); return mk(from, to, `${dmy(from)} đến ${dmy(to)}`); }
-  if (unit === 'month') return mk(`${date.slice(0, 7)}-01`, `${date.slice(0, 7)}-${p2(daysIn(y, m))}`, monthName(date));
+  if (unit === 'month') return mk(`${date.slice(0, 7)}-01`, `${date.slice(0, 7)}-${p2(daysIn(y, m))}`, monthName(date.slice(0, 7)));
   if (unit === 'quarter') { const q = Math.ceil(m / 3), a = `${y}-${p2(q * 3 - 2)}-01`; return mk(a, addDays(addMonths(a, 3), -1), `Quý ${q}/${y}`); }
   if (unit === 'year') return mk(`${y}-01-01`, `${y}-12-31`, `Năm ${y}`);
   return { unit: 'all', from: '0000-01-01', to: '9999-12-31', key: 'all', label: 'Tất cả' };
