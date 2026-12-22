@@ -1,0 +1,2 @@
+style.css merge=union
+tests/test.mjs merge=union

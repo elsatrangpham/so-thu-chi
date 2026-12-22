@@ -90,10 +90,12 @@ export function recurDate(r) {
   return addMonths(r.start, r.unit === 'year' ? n * 12 : n);
 }
 
-export function monthTotals(txns, m) {
+/** when: 'YYYY-MM' hoặc một kỳ từ periodOf. */
+export function monthTotals(txns, when) {
+  const hit = typeof when === 'string' ? d => d.startsWith(when) : d => inPeriod(d, when);
   const r = { in: 0, out: 0, cats: { in: new Map(), out: new Map() } };
   for (const t of txns) {
-    if ((t.type !== 'in' && t.type !== 'out') || t.excl || !t.date.startsWith(m)) continue;
+    if ((t.type !== 'in' && t.type !== 'out') || t.excl || !hit(t.date)) continue;
     r[t.type] += t.amount;
     const c = r.cats[t.type];
     c.set(t.cat, (c.get(t.cat) || 0) + t.amount);
@@ -135,4 +137,31 @@ export function short(n) {
     return (x >= 99.95 ? String(Math.round(x)) : String(Math.round(x * 10) / 10).replace('.', ',')) + s;
   }
   return String(n);
+}
+
+/**
+ * Kỳ thời gian dùng chung cho báo cáo, sổ và ngân sách. unit: day | week | month | quarter | year | all.
+ * Tuần bắt đầu thứ hai. Trả { unit, from, to, key, label }; kỳ 'all' có key 'all'. Kỳ tự chọn: customPeriod(from, to).
+ */
+export function periodOf(date, unit) {
+  const [y, m, d] = date.split('-').map(Number), mk = (from, to, label) => ({ unit, from, to, key: `${unit}:${from}`, label });
+  if (unit === 'day') return mk(date, date, dmy(date));
+  if (unit === 'week') { const from = addDays(date, -((new Date(y, m - 1, d).getDay() + 6) % 7)), to = addDays(from, 6); return mk(from, to, `${dmy(from)} đến ${dmy(to)}`); }
+  if (unit === 'month') return mk(`${date.slice(0, 7)}-01`, `${date.slice(0, 7)}-${p2(daysIn(y, m))}`, monthName(date));
+  if (unit === 'quarter') { const q = Math.ceil(m / 3), a = `${y}-${p2(q * 3 - 2)}-01`; return mk(a, addDays(addMonths(a, 3), -1), `Quý ${q}/${y}`); }
+  if (unit === 'year') return mk(`${y}-01-01`, `${y}-12-31`, `Năm ${y}`);
+  return { unit: 'all', from: '0000-01-01', to: '9999-12-31', key: 'all', label: 'Tất cả' };
+}
+export const customPeriod = (from, to) => ({ unit: 'custom', from, to, key: `custom:${from}:${to}`, label: `${dmy(from)} đến ${dmy(to)}` });
+/** Kỳ liền trước (n = -1) hoặc liền sau. Kỳ tự chọn dời theo đúng số ngày của nó. */
+export function shiftPeriod(p, n) {
+  if (p.unit === 'all') return p;
+  if (p.unit === 'custom') { const len = periodDays(p); return customPeriod(addDays(p.from, n * len), addDays(p.to, n * len)); }
+  const by = { day: 1, week: 7 }[p.unit];
+  return periodOf(by ? addDays(p.from, n * by) : addMonths(p.from, n * { month: 1, quarter: 3, year: 12 }[p.unit]), p.unit);
+}
+export const inPeriod = (date, p) => date >= p.from && date <= p.to;
+export function periodDays(p) {
+  const t = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((t(p.to) - t(p.from)) / 864e5) + 1;
 }
