@@ -133,3 +133,20 @@ nav button{white-space:nowrap}
 .rep-bal{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.rep-bal+.sub{margin-top:8px}
 .rep-read{background:var(--bg);border-radius:12px;padding:12px;display:grid;gap:8px}.rep-read .link{justify-self:center}
 @media(max-width:350px){.chart small{font-size:11px;letter-spacing:-.03em}}
+/* sổ: khoảng thời gian, lọc, số dư, chọn nhiều khoản */
+.bookh{min-height:0}.bookh .link{margin:-6px 0}
+.srcf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.srcf .btn[aria-pressed=true]{background:var(--brand);color:var(--on);font-weight:700}
+.month.per select{padding-left:4px;padding-right:22px;background-position:calc(100% - 10px) 55%,calc(100% - 4px) 55%;letter-spacing:-.02em}.month button:disabled{opacity:.35}
+.fil button{display:flex;align-items:center;gap:8px;max-width:100%;padding:0 12px 0 14px;background:var(--soft);text-align:left}.fil span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fil i{font-style:normal;font-size:20px;line-height:1}
+.fil .all{background:none;border-color:transparent;padding:0 6px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.bal{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:14px}.bal .sub,.why{font-size:13px}.bal>div>.sub:first-child{display:block}.bal>div+div{padding-left:15px}
+.why{margin-top:8px}
+.day small{display:block;font-variant-numeric:tabular-nums;font-size:13px;font-weight:400;color:var(--dim)}
+.row[data-act=pick]::before{content:"✓";flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--edge);color:transparent;font-size:14px;font-weight:700;line-height:1}
+.row[data-act=pick][aria-pressed=true]::before{border-color:var(--sel);background:var(--sel);color:var(--on-sel)}
+.row[data-act=pick]{user-select:none;-webkit-user-select:none}
+.selbar{position:fixed;z-index:6;inset:auto 0 0;background:var(--card);border-top:1px solid var(--edge);padding:4px max(12px,calc(50vw - 308px)) calc(env(safe-area-inset-bottom) + 8px)}
+.selh{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.sela{display:grid;grid-template-columns:repeat(4,auto);gap:6px}.sela button{min-height:44px;border-radius:12px;border:1px solid var(--edge);background:var(--brand);color:var(--on);text-align:center;font-size:14px;font-weight:600;white-space:nowrap;padding:0 4px}
+.selbar :disabled{opacity:.45}
+body:has(.selbar) main{padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}body:has(.selbar)>#toast{bottom:calc(env(safe-area-inset-bottom) + 116px)}
