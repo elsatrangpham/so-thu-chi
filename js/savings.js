@@ -25,12 +25,12 @@ export function savingSummary() {
 
 // ---------- số đếm trong đúng ngày chuyển tiền ----------
 /** parts: [{ id, by }] là số tiền ra (âm) hoặc vào (dương) của từng nguồn. Số đếm là số cuối ngày, nên nguồn đã đếm đúng ngày đó thì phải hỏi. */
-const sameDay = (date, id) => counts().find(c => c.date === date && Number.isFinite(c.items[id]));
+const sameDay = (date, id, cs = counts()) => cs.find(c => c.date === date && Number.isFinite(c.items[id]));
 const later = (date, id) => counts().filter(c => c.date > date && Number.isFinite(c.items[id])).sort((a, b) => a.date < b.date ? 1 : -1)[0];
-function countAsk(f, parts) {
+function countAsk(f, parts, cs) {
   if (!f.date || f.date > today()) return '';
   return parts.filter(p => p.id && S.sources.has(p.id)).map(p => {
-    const c = sameDay(f.date, p.id), l = later(f.date, p.id), n = esc(srcName(p.id)), k = 'c:' + p.id, verb = p.by < 0 ? 'trừ' : 'cộng';
+    const c = sameDay(f.date, p.id, cs), l = later(f.date, p.id), n = esc(srcName(p.id)), k = 'c:' + p.id, verb = p.by < 0 ? 'trừ' : 'cộng';
     if (!c && !l) return L.balance(txns(), counts(), p.id, today()) ? '' : `<p class="sub">${n} chưa có mốc đếm nên chưa tính được số dư.</p>`;
     return `<div class="note plain tight">${c ? `<p>Số cuối ngày ${dmy(c.date)} của ${n} đang là <b class="n">${money(c.items[p.id])}</b>. Số này đã ${verb} khoản này chưa?</p>${seg(k, f[k], [['yes', `Đã ${verb}`], ['no', `Chưa ${verb}`]])}${f[k] === 'no' && p.by ? `<p>App sẽ sửa số đó thành <b class="n">${money(c.items[p.id] + p.by)}</b>.</p>` : ''}` : ''}${l ? `<p>Số dư ${n} không đổi, vì số đếm ngày ${dmy(l.date)} đã gồm khoản này. Khoản này chỉ tính vào đối soát.</p>` : ''}</div>`;
   }).join('');
@@ -41,8 +41,8 @@ const bumpAll = (E, f, parts) => parts.filter(p => p.id && p.by && f['c:' + p.id
 /** Trả lại số đếm đã sửa, trừ khi bạn đã đếm lại sau đó. Trả về các chỗ không trả lại được. */
 const unbump = (E, bumps = []) => bumps.filter(b => { if (sameDay(b.date, b.src)?.items[b.src] !== b.now) return true; E.bump(b.date, b.src, -b.by); });
 const leftover = l => l.length ? ` Số đếm ${srcName(l[0].src)} ngày ${dmy(l[0].date)} đã đổi sau đó, bạn kiểm tra lại.` : '';
-const askBox = (f, parts) => `<div data-ask class="stack">${countAsk(f, parts)}</div>`;
-const liveAsk = (f, me, parts) => { const el = $('[data-ask]', me.el); if (el) { const h = countAsk(f, parts); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } } };
+const askBox = (f, parts, cs) => `<div data-ask class="stack">${countAsk(f, parts, cs)}</div>`;
+const liveAsk = (f, me, parts, cs) => { const el = $('[data-ask]', me.el); if (el) { const h = countAsk(f, parts, cs); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } } };
 const dateField = (name, k, v, extra = '') => field(name, `<input type="date" data-f="${k}" ${extra} value="${esc(v)}">`);
 const past = date => !date ? 'Chọn ngày' : date > today() ? 'Ngày này chưa tới' : '';
 
@@ -179,24 +179,32 @@ const depView = id => sheet({
   },
 });
 export function depForm(id) {
-  const old = S.sources.get(id), d0 = old?.deposit, g0 = guess('deposit'), from = srcs().filter(s => s.kind !== 'deposit');
+  const old = S.sources.get(id), d0 = old?.deposit, shut = !!d0?.closed, g0 = guess('deposit'), from = srcs(true).filter(s => s.kind !== 'deposit' && (!s.hidden || s.id === d0?.from));
+  // Sửa sổ thì hỏi trên số đếm như lúc chưa có sổ, tức là đã trả lại phần app từng sửa vì sổ này.
+  let cs = counts(), ans = '';
+  if (old && !shut) {
+    const E = V.countEdits(counts(), uid), miss = unbump(E, d0.bumps), put = new Map(E.ops().map(([, , c]) => [c.id, c]));
+    cs = counts().map(c => put.get(c.id) || c);
+    if (d0.from && sameDay(d0.open, d0.from)) ans = (d0.bumps || []).length > miss.length ? 'no' : 'yes';
+  }
   const est = f => {
-    const r = V.parseRate(f.rate), p = d0?.principal || f.principal, o = d0?.open || f.open;
+    const r = V.parseRate(f.rate), p = f.principal, o = f.open;
     if (!r || !(p > 0) || !o || !f.due || f.due <= o) return '<p class="sub">Nhập đủ số tiền, lãi suất và ngày để xem lãi dự kiến.</p>';
     const i = V.depositInfo({ principal: p, rate: r, open: o, due: f.due }, today());
     return `<table class="sum">${row(`Tiền lãi dự kiến, ${i.days} ngày`, `<b class="n">${money(i.interest)}</b>`)}${row('Nhận khi đáo hạn', `<b class="n">${money(i.total)}</b>`)}</table><p class="sub">Ước tính theo lãi đơn, trả một lần khi đáo hạn.</p>`;
   };
   const parts = f => f.from && f.from !== '-' ? [{ id: f.from, by: -(f.principal || 0) }] : [], ask = f => ({ ...f, date: f.open });
   sheet({
-    title: old ? 'Sửa sổ có lãi' : 'Thêm sổ có lãi', f: { name: old?.name || '', icon: old?.icon || '', noTotal: !!old?.noTotal, principal: null, rate: V.rateText(d0?.rate), open: today(), due: d0?.due || '', from: '' },
+    title: old ? 'Sửa sổ có lãi' : 'Thêm sổ có lãi', f: { name: old?.name || '', icon: old?.icon || '', noTotal: !!old?.noTotal, principal: d0?.principal ?? null, rate: V.rateText(d0?.rate), open: d0?.open || today(), due: d0?.due || '', from: d0 ? d0.from || '-' : '', ...(ans && { ['c:' + d0.from]: ans }) },
     change: (f, k, me) => {
       if (k === 'name') return iconLive(f, me, g0);
       if (['principal', 'rate', 'open', 'due'].includes(k)) $('[data-est]', me.el).innerHTML = est(f);
-      if (!old && ['principal', 'open', 'from'].includes(k)) liveAsk(ask(f), me, parts(f));
+      if (k === 'open' || k === 'from') for (const x of from) delete f['c:' + x.id]; // ngày khác hoặc nguồn khác là số đếm khác, phải trả lời lại
+      if (['principal', 'open', 'from'].includes(k)) liveAsk(ask(f), me, parts(f), cs);
     },
     view: f => `<div class="stack">${field('Tên sổ', `<input data-f="name" autocomplete="off" placeholder="Ví dụ: Sổ 6 tháng Vietcombank" value="${esc(f.name)}">`)}
-      ${old ? `<p class="sub">Gửi <span class="n">${money(d0.principal)}</span> ngày ${dmy(d0.open)}, ${d0.from ? 'từ ' + esc(srcName(d0.from)) : 'đã gửi từ trước'}. Nếu nhập sai ba mục này thì xoá sổ rồi tạo lại.</p>` : `<div class="f"><span>Số tiền gửi</span>${moneyIn('principal', f.principal, { name: 'Số tiền gửi' })}</div>
-      ${field('Nguồn tiền', `<select data-f="from">${opts([['', 'Chọn nguồn tiền'], ...from.map(s => [s.id, s.name]), ['-', 'Đã gửi từ trước, không trừ nguồn nào']], f.from)}</select>`)}${dateField('Ngày gửi', 'open', f.open, `max="${today()}"`)}${askBox(ask(f), parts(f))}`}
+      ${shut ? `<p class="sub">Gửi <span class="n">${money(d0.principal)}</span> ngày ${dmy(d0.open)}, ${d0.from ? 'từ ' + esc(srcName(d0.from)) : 'đã gửi từ trước'}. Muốn sửa ba mục này thì mở lại sổ trước.</p>` : `<div class="f"><span>Số tiền gửi</span>${moneyIn('principal', f.principal, { name: 'Số tiền gửi' })}</div>
+      ${field('Nguồn tiền', `<select data-f="from">${opts([['', 'Chọn nguồn tiền'], ...from.map(s => [s.id, s.name]), ['-', 'Đã gửi từ trước, không trừ nguồn nào']], f.from)}</select>`)}${dateField('Ngày gửi', 'open', f.open, `max="${today()}"`)}${askBox(ask(f), parts(f), cs)}`}
       ${dateField('Ngày đáo hạn', 'due', f.due)}${field('Lãi suất, % một năm', `<input data-f="rate" inputmode="decimal" autocomplete="off" placeholder="Ví dụ: 5,5" value="${esc(f.rate)}">`)}<div class="card" data-est>${est(f)}</div>
       ${iconField(f, g0)}${noTotalBox(f)}${old && !d0.closed ? '<button class="btn bad" data-act="del">Xoá sổ</button>' : ''}</div>`,
     acts: {
@@ -210,25 +218,30 @@ export function depForm(id) {
       },
     },
     save: async f => {
-      const name = f.name.trim(), rate = V.parseRate(f.rate), open = d0?.open || f.open;
+      const name = f.name.trim(), rate = V.parseRate(f.rate), open = f.open;
       if (!name) return 'Nhập tên sổ';
       if (sameSource(name, id)) return 'Đã có nguồn tiền hoặc sổ trùng tên';
-      if (!old && !(f.principal > 0)) return 'Nhập số tiền gửi';
-      if (!old && !f.from) return 'Chọn nguồn tiền';
-      if (!old && past(open)) return past(open);
+      if (!(f.principal > 0)) return 'Nhập số tiền gửi';
+      if (!f.from) return 'Chọn nguồn tiền';
+      if (!shut && past(open)) return past(open);
       if (!f.due) return 'Chọn ngày đáo hạn';
       if (f.due <= open) return 'Ngày đáo hạn phải sau ngày gửi';
       if (!rate) return 'Lãi suất phải lớn hơn 0 và dưới 100, ví dụ 5,5';
       const s = { ...old, id: id || uid(), name, kind: 'deposit', icon: f.icon, noTotal: !!f.noTotal, hidden: !!old?.hidden, order: old?.order ?? Date.now() };
-      if (old) return await save([['sources', 'put', { ...s, deposit: { ...d0, rate, due: f.due } }]]);
-      const p = parts(f), q = ask(f), err = countErr(q, p);
+      const p = parts(f), q = ask(f), src = p[0]?.id || null;
+      if (old && (shut || (f.principal === d0.principal && open === d0.open && src === (d0.from || null) && (!ans || f['c:' + src] === ans)))) return await save([['sources', 'put', { ...s, deposit: { ...d0, rate, due: f.due } }]]);
+      const err = countErr(q, p);
       if (err) return err;
       // Có khoản chuyển thì mốc đầu là 0 đ cuối ngày hôm trước; gửi từ trước thì mốc đầu là đủ tiền gửi cuối ngày gửi.
-      const E = V.countEdits(counts(), uid), src = p[0]?.id || null, base = src ? { date: L.addDays(open, -1), amount: 0 } : { date: open, amount: f.principal };
+      const E = V.countEdits(counts(), uid), base = src ? { date: L.addDays(open, -1), amount: 0 } : { date: open, amount: f.principal };
+      const was = old && S.txns.get(d0.tx), early = txns().filter(t => t !== was && (t.src === s.id || t.dst === s.id) && t.date <= base.date)[0];
+      if (early) return `Sổ này có khoản chuyển khác ngày ${dmy(early.date)}. Chọn ngày gửi sớm hơn hoặc xoá khoản đó trước.`;
+      const miss = old ? unbump(E, d0.bumps) : [];
+      if (old) E.drop(s.id);
       E.set(base.date, s.id, base.amount);
-      const bumps = bumpAll(E, q, p), t = src && { id: uid(), t: Date.now(), type: 'xfer', amount: f.principal, src, dst: s.id, date: open, note: 'Gửi tiết kiệm', excl: false };
+      const bumps = bumpAll(E, q, p), t = src && { id: uid(), t: Date.now(), note: 'Gửi tiết kiệm', ...was, type: 'xfer', amount: f.principal, src, dst: s.id, date: open, excl: false };
       s.deposit = { principal: f.principal, rate, open, due: f.due, from: src, base, tx: t?.id || null, bumps };
-      return await doneOps([['sources', 'put', s], ...(t ? [['txns', 'put', t]] : []), ...E.ops()], `Đã thêm sổ ${name}`);
+      return await doneOps([['sources', 'put', s], ...(t ? [['txns', 'put', t]] : was ? [['txns', 'del', was.id]] : []), ...E.ops()], old ? 'Đã sửa sổ, số dư các nguồn đã tính lại.' + leftover(miss) : `Đã thêm sổ ${name}`);
     },
   });
 }
