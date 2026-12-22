@@ -116,3 +116,23 @@ export function debts(txns) {
   }
   return [...people.values()];
 }
+
+/** Thu trừ chi từng ngày, cùng cách tính với báo cáo. Ngày không có thu chi thì không có trong Map. */
+export function dayNets(txns) {
+  const m = new Map();
+  for (const t of txns) if ((t.type === 'in' || t.type === 'out') && !t.excl) m.set(t.date, (m.get(t.date) || 0) + (t.type === 'in' ? t.amount : -t.amount));
+  return m;
+}
+/** Các ngày trên lịch tháng, bắt đầu từ thứ hai, đủ tuần. */
+export function calendarDays(month) {
+  const [y, m] = month.split('-').map(Number), lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, n = Math.ceil((lead + daysIn(y, m)) / 7) * 7;
+  return Array.from({ length: n }, (_, i) => addDays(month + '-01', i - lead));
+}
+/** Số thật gọn cho ô lịch: 699k, 12,7 tr. */
+export function short(n) {
+  for (const [u, s] of [[1e9, ' tỷ'], [1e6, ' tr'], [1e3, 'k']]) if (n >= u * .9995) {
+    const x = n / u;
+    return (x >= 99.95 ? String(Math.round(x)) : String(Math.round(x * 10) / 10).replace('.', ',')) + s;
+  }
+  return String(n);
+}

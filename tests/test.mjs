@@ -63,3 +63,11 @@ test('nhập trọn file, nhập lại không trùng', () => {
   const again = C.build(rows, { ...o, seen: new Set(r.txns.map(t => t.key)) });
   assert.equal(again.txns.length, 0); assert.equal(again.dup, 4);
 });
+test('lịch', () => {
+  const d = L.calendarDays('2026-12');
+  assert.equal(d.length, 35); assert.equal(d[0], '2026-11-30'); assert.equal(d[34], '2027-01-03');
+  assert.equal(L.calendarDays('2027-02').length, 28); assert.equal(L.calendarDays('2026-08').length, 42);
+  const n = L.dayNets([T('in', 10, 'a', 1), T('out', 4, 'a', 1), T('out', 9, 'a', 1, { excl: true }), T('lend', 5, 'b', 1)]);
+  assert.deepEqual([...n], [['a', 6]]);
+  for (const [k, v] of [[699220, '699k'], [12690000, '12,7 tr'], [20330, '20,3k'], [999999, '1 tr'], [500, '500'], [1.5e9, '1,5 tỷ']]) assert.equal(L.short(k), v);
+});
