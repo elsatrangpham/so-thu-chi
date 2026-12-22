@@ -85,3 +85,7 @@ details summary{min-height:44px;display:flex;align-items:center;color:var(--bran
 .cal b,.off{font-size:15px;line-height:26px}.cal b{width:26px;height:26px}.off{color:var(--dim);opacity:.55}.later b{color:var(--dim);font-weight:500}
 .cal [aria-current] b{background:var(--brand);color:var(--on);border-radius:50%}
 .cal small{font-size:11px;line-height:16px;font-weight:600;letter-spacing:-.02em}
+.cal button[aria-pressed=true]{outline:2px solid var(--brand);outline-offset:-2px;background:var(--soft)}
+.caltog{display:flex;align-items:center;gap:5px;min-height:44px;margin:6px 0 -12px;font-size:14px;color:var(--dim);font-weight:600}
+.caltog svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.day .n{color:var(--ink)}

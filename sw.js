@@ -1,5 +1,5 @@
 // Đổi VERSION mỗi lần cập nhật app.
-const VERSION = 'so-thu-chi-v2';
+const VERSION = 'so-thu-chi-v3';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/logic.js', 'js/csv.js', 'js/db.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
 self.addEventListener('activate', e => e.waitUntil((async () => {

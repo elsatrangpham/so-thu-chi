@@ -16,7 +16,7 @@ const UNIT = { day: 'ngày', week: 'tuần', month: 'tháng', year: 'năm' };
 const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-let tab = 'home', month = L.monthOf(today()), repMonth = month, repType = 'out', find = '', filter = '';
+let tab = 'home', month = L.monthOf(today()), repMonth = month, repType = 'out', find = '', filter = '', calDay = '';
 const sheets = [];
 
 // ---------- truy vấn ----------
@@ -160,37 +160,34 @@ function home() {
 
 const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 const inFilter = t => !filter || (filter === '?' ? !t.src : t.src === filter || t.dst === filter);
-function bookList() {
+function bookList(wholeMonth) {
   const q = plain(find.trim()), qn = q.replace(/\./g, '');
-  return txns().filter(t => (q ? plain(`${label(t)} ${t.note || ''}`).includes(q) || (/^\d+$/.test(qn) && String(t.amount).includes(qn)) : t.date.startsWith(month))
+  return txns().filter(t => (q ? plain(`${label(t)} ${t.note || ''}`).includes(q) || (/^\d+$/.test(qn) && String(t.amount).includes(qn)) : !wholeMonth && calDay ? t.date === calDay : t.date.startsWith(month))
     && inFilter(t)).sort(newest);
 }
 function calendar() {
-  const nets = L.dayNets(bookList()), now = today();
+  const nets = L.dayNets(bookList(true)), now = today();
   return `<div class="card cal">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(d => `<span class="wd">${d}</span>`).join('')}${L.calendarDays(month).map(d => {
     const n = +d.slice(8), v = nets.get(d);
     if (!d.startsWith(month)) return `<span class="off">${n}</span>`;
-    return `<button data-act="day" data-date="${d}" class="${d > now ? 'later' : ''}" ${d === now ? 'aria-current="date"' : ''} aria-label="${dmy(d)}${v === undefined ? '' : `, ${v > 0 ? 'thu nhiều hơn chi' : v < 0 ? 'chi nhiều hơn thu' : 'thu bằng chi'} ${money(Math.abs(v))}`}"><b>${n}</b>${v === undefined ? '' : `<small class="n ${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${L.short(Math.abs(v))}</small>`}</button>`;
+    return `<button data-act="day" data-date="${d}" class="${d > now ? 'later' : ''}" ${d === now ? 'aria-current="date"' : ''} aria-pressed="${d === calDay}" aria-label="${dmy(d)}${v === undefined ? '' : `, ${v > 0 ? 'thu nhiều hơn chi' : v < 0 ? 'chi nhiều hơn thu' : 'thu bằng chi'} ${money(Math.abs(v))}`}"><b>${n}</b>${v === undefined ? '' : `<small class="n ${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${L.short(Math.abs(v))}</small>`}</button>`;
   }).join('')}</div>`;
 }
-const dayView = date => sheet({
-  title: dmy(date), live: true,
-  view: () => {
-    const l = txns().filter(t => t.date === date && inFilter(t)).sort(newest), net = L.dayNets(l).get(date);
-    return `<div class="stack">${filter ? `<p class="sub">Đang lọc: ${esc(filter === '?' ? 'Chưa rõ nguồn' : srcName(filter))}</p>` : ''}${net === undefined ? '' : `<div class="card"><p class="sub">Thu trừ chi trong ngày</p><p class="hero">${tint(net)}</p></div>`}<div class="card list">${l.map(t => txRow(t)).join('') || empty('Ngày này chưa có khoản nào.')}</div><button class="btn" data-act="add" data-date="${date}">Ghi khoản cho ngày này</button></div>`;
-  },
-});
 function bookBody() {
   const list = bookList(), r = { in: 0, out: 0 }, days = new Map();
-  for (const t of list) { if (r[t.type] !== undefined && !t.excl) r[t.type] += t.amount; }
+  for (const t of bookList(true)) { if (r[t.type] !== undefined && !t.excl) r[t.type] += t.amount; }
   for (const t of list.slice(0, 400)) days.set(t.date, [...(days.get(t.date) || []), t]);
-  return `<div class="stack">${list.length ? `<div class="card two"><div><p class="sub"><i class="dot"></i>Thu</p><b>${tint(r.in)}</b></div><div><p class="sub"><i class="dot out"></i>Chi</p><b>${tint(-r.out)}</b></div></div>` : empty(find ? 'Không tìm thấy khoản nào.' : 'Tháng này chưa có khoản nào.')}
+  const off = meta('calHidden', false);
+  return `<div class="stack">${find && !list.length ? '' : `<div class="card"><div class="two"><div><p class="sub"><i class="dot"></i>Thu</p><b>${tint(r.in)}</b></div><div><p class="sub"><i class="dot out"></i>Chi</p><b>${tint(-r.out)}</b></div></div>${find ? '' : `<button class="caltog" data-act="calToggle" aria-expanded="${!off}">${off ? 'Hiện lịch' : 'Ẩn lịch'}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${off ? 'M2 4l4 4 4-4' : 'M2 8l4-4 4 4'}"/></svg></button>`}</div>`}
+  ${find || off ? '' : calendar()}
+  ${!find && calDay ? `<div class="head"><b>Đang xem ngày ${dmy(calDay)}</b><button class="link" data-act="day" data-date="${calDay}">Xem cả tháng</button></div>` : ''}
+  ${list.length ? '' : empty(find ? 'Không tìm thấy khoản nào.' : calDay ? 'Ngày này chưa có khoản nào. Bấm dấu + để ghi.' : 'Tháng này chưa có khoản nào.')}
   ${filter === '?' && list.length && srcs().length ? `<button class="btn alt" data-act="assign">Gán nguồn cho ${list.length} khoản này</button>` : ''}
-  ${[...days].map(([d, l]) => { const net = L.dayNets(l).get(d); return `<section class="tight"><div class="day"><span>${dmy(d)}</span>${list.length <= 400 ? (net === undefined ? '' : tint(net)) : ''}</div><div class="card list">${l.map(t => txRow(t)).join('')}</div></section>`; }).join('')}
+  ${[...days].map(([d, l]) => { const net = L.dayNets(l).get(d); return `<section class="tight"><div class="day"><span>${dmy(d)}</span>${list.length <= 400 ? (net === undefined ? '' : amt(net, true)) : ''}</div><div class="card list">${l.map(t => txRow(t)).join('')}</div></section>`; }).join('')}
   ${list.length > 400 ? `<p class="sub">Đang hiện 400 trên ${list.length} khoản. Tìm cụ thể hơn để thu hẹp.</p>` : ''}</div>`;
 }
 function book() { return `<h1>Sổ giao dịch</h1><input id="find" type="search" placeholder="Tìm nhóm, ghi chú, số tiền" aria-label="Tìm trong mọi tháng" value="${esc(find)}">
-  <select data-ch="filter" aria-label="Lọc nguồn tiền">${opts([['', 'Mọi nguồn tiền'], ...srcs(true).map(s => [s.id, s.name]), ['?', 'Chưa rõ nguồn']], filter)}</select>${find ? '<p class="sub">Đang tìm trong mọi tháng</p>' : monthPick(month, 'month') + calendar()}<div id="book">${bookBody()}</div>`; }
+  <select data-ch="filter" aria-label="Lọc nguồn tiền">${opts([['', 'Mọi nguồn tiền'], ...srcs(true).map(s => [s.id, s.name]), ['?', 'Chưa rõ nguồn']], filter)}</select>${find ? '<p class="sub">Đang tìm trong mọi tháng</p>' : monthPick(month, 'month')}<div id="book">${bookBody()}</div>`; }
 
 const TAG = r => r.status === 'first' ? '<span class="tag first">Mốc đầu</span>' : r.status === 'ok' ? '<span class="tag ok">✓ Khớp</span>' : `<span class="tag ${r.status}">${r.status === 'diff' ? '! ' : ''}${r.diff > 0 ? 'Dư' : 'Thiếu'} <span class="n">${money(Math.abs(r.diff))}</span>${r.status === 'kept' ? ' · đã để đó' : ''}</span>`;
 function countPage() {
@@ -564,7 +561,7 @@ function importSheet(name, { head, rows, broken }) {
         ops.push(setMeta('imports', [...meta('imports', []), { id: batch, name, date: today(), n: f.res.txns.length }]));
         const n = f.res.txns.length, ok = await save(ops);
         busy = false;
-        if (ok) { month = L.monthOf(f.res.txns.map(t => t.date).sort().at(-1)); tab = 'book'; me.close(); render(); toast(`Đã nhập ${n} khoản`); }
+        if (ok) { month = L.monthOf(f.res.txns.map(t => t.date).sort().at(-1)); tab = 'book'; calDay = ''; me.close(); render(); toast(`Đã nhập ${n} khoản`); }
       },
     },
   });
@@ -624,17 +621,19 @@ function assignForm() {
 }
 
 const ACT = {
-  tab: d => { sheets.slice().forEach(s => s.close()); tab = d.k; render(); scrollTo(0, 0); },
-  add: d => txForm({ ...(d.type && { type: d.type }), ...(d.date && { date: d.date }) }), day: d => dayView(d.date), tx: d => txForm(S.txns.get(d.id)), count: d => countForm(d.date), recon: reconView,
+  tab: d => { sheets.slice().forEach(s => s.close()); tab = d.k; calDay = ''; render(); scrollTo(0, 0); },
+  add: d => txForm({ ...(d.type && { type: d.type }), ...(tab === 'book' && calDay && !find && !sheets.length && { date: calDay }) }),
+  day: d => { calDay = calDay === d.date ? '' : d.date; render(); },
+  calToggle: () => save([setMeta('calHidden', !meta('calHidden', false))]), tx: d => txForm(S.txns.get(d.id)), count: d => countForm(d.date), recon: reconView,
   source: d => sourceForm(d.id), srcView: d => srcView(d.id), sources: sourcesView, cats: catsView, cat: d => catForm(d.id), settings: settingsForm,
   report: () => { repMonth = L.monthOf(today()); reportView(); }, budgets: budgetsView, budget: d => budgetForm(d.id), debts: debtsView, recurring: recurView, rule: d => ruleForm(d.id),
   import: importCSV, imports: importsView, backup, restore, csv: exportCSV, assign: assignForm,
-  month: d => { month = L.shiftMonth(month, +d.n); render(); },
+  month: d => { month = L.shiftMonth(month, +d.n); calDay = ''; render(); },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act]?.(b.dataset); });
 document.addEventListener('change', e => {
   const k = e.target.dataset.ch, v = e.target.value;
-  if (k === 'month') { month = v; render(); }
+  if (k === 'month') { month = v; calDay = ''; render(); }
   if (k === 'filter') { filter = v; render(); }
   if (k === 'repMonth') { repMonth = v; sheets.at(-1).draw(); }
 });
