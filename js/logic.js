@@ -4,7 +4,7 @@ export const iso = d => `${String(d.getFullYear()).padStart(4, '0')}-${p2(d.getM
 export const today = () => iso(new Date());
 export const dmy = s => s ? s.split('-').reverse().join('/') : '';
 export const monthOf = s => s.slice(0, 7);
-export const monthName = m => `Tháng ${+m.slice(5)}/${m.slice(0, 4)}`;
+export const monthName = m => `Tháng ${+m.slice(5, 7)}/${m.slice(0, 4)}`;
 export const daysIn = (y, m) => new Date(y, m, 0).getDate(); // m: 1-12
 export function addDays(s, n) {
   const [y, m, d] = s.split('-').map(Number);
@@ -164,4 +164,53 @@ export const inPeriod = (date, p) => date >= p.from && date <= p.to;
 export function periodDays(p) {
   const t = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
   return Math.round((t(p.to) - t(p.from)) / 864e5) + 1;
+}
+
+// ---------- báo cáo ----------
+/** Số dư cuối ngày `date`: số đếm gần nhất không sau ngày đó, cộng biến động sau mốc đến hết ngày. null nếu chưa có mốc. */
+export const balanceAt = (txns, counts, src, date) => balance(txns, counts, src, date)?.amount ?? null;
+/** Ngày đếm đầu tiên của nguồn, tức ngày sớm nhất balanceAt trả ra số. */
+export const firstCount = (counts, src) => countsOf(counts, src)[0]?.date ?? null;
+/** Các khoản đụng tới một nguồn. '' = mọi nguồn, '?' = chưa rõ nguồn. */
+export const ofSource = (txns, src) => !src ? txns : src === '?' ? txns.filter(t => !t.src) : txns.filter(t => t.src === src || t.dst === src);
+/** Phần không nằm trong tổng thu chi: tiền chuyển vào, ra khỏi `src` và các khoản thu, chi đánh dấu không tính báo cáo. */
+export function outside(txns, p, src) {
+  const r = { xIn: 0, xOut: 0, exIn: 0, exOut: 0 };
+  for (const t of txns) {
+    if (!inPeriod(t.date, p)) continue;
+    if (t.type === 'xfer') { if (t.dst === src) r.xIn += t.amount; if (t.src === src) r.xOut += t.amount; }
+    else if (t.excl && (t.type === 'in' || t.type === 'out')) r[t.type === 'in' ? 'exIn' : 'exOut'] += t.amount;
+  }
+  return r;
+}
+/** Phần đã qua của kỳ, tính cả hôm nay. null nếu kỳ chưa bắt đầu. */
+export const elapsed = (p, now) => p.from > now ? null : p.to > now ? { ...p, to: now } : p;
+/**
+ * So phần đã qua của kỳ với trung bình `n` kỳ liền trước. Kỳ đang dở chỉ so với đúng số ngày đầu của các kỳ trước.
+ * Kỳ trước khi có dữ liệu không được tính, nên `n` trả ra có thể nhỏ hơn. null nếu kỳ chưa bắt đầu.
+ */
+export function versus(txns, p, now, n = 3) {
+  const part = elapsed(p, now);
+  if (!part) return null;
+  const days = periodDays(part), partial = part.to < p.to, cur = monthTotals(txns, part), sum = { in: 0, out: 0, cats: { in: new Map(), out: new Map() } };
+  const first = txns.reduce((a, t) => t.date < a ? t.date : a, '9999-12-31');
+  let used = 0;
+  for (let i = 1, q = p; i <= n && p.unit !== 'all'; i++) {
+    q = shiftPeriod(q, -1);
+    const cut = addDays(q.from, days - 1), to = partial && cut < q.to ? cut : q.to;
+    if (to < first) break;
+    const r = monthTotals(txns, { ...q, to });
+    used++;
+    for (const k of ['in', 'out']) { sum[k] += r[k]; for (const [c, v] of r.cats[k]) sum.cats[k].set(c, (sum.cats[k].get(c) || 0) + v); }
+  }
+  const avg = v => used ? Math.round(v / used) : 0, m = x => new Map([...x].map(([c, v]) => [c, avg(v)]));
+  return { cur, days, partial, n: used, avg: { in: avg(sum.in), out: avg(sum.out), cats: { in: m(sum.cats.in), out: m(sum.cats.out) } } };
+}
+/** Chia một khoảng ngày thành nhiều nhất `max` cột, chọn đơn vị nhỏ nhất vừa đủ. Quá nhiều năm thì giữ các năm cuối. */
+export function buckets(from, to, max = 12) {
+  for (const unit of ['day', 'week', 'month', 'quarter', 'year']) {
+    const l = [];
+    for (let p = periodOf(to, unit); p.to >= from && l.length <= max; p = shiftPeriod(p, -1)) l.unshift(p);
+    if (l.length <= max || unit === 'year') return l.slice(-max);
+  }
 }

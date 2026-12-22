@@ -80,3 +80,40 @@ test('kỳ thời gian', () => {
   assert.equal(L.periodDays(p('2026-12-22', 'year')), 365);
   assert.equal(L.monthTotals([T('in', 5, '2026-12-31', 'a'), T('in', 7, '2027-01-01', 'a')], p('2026-12-01', 'month')).in, 5);
 });
+test('báo cáo: số dư tại một ngày', () => {
+  const c = [{ date: '2026-12-31', items: { a: 700 } }, { date: '2026-11-30', items: { a: 1000, b: 5 } }];
+  const tx = [T('out', 1, '2026-11-30', 'a'), T('out', 200, '2026-12-01', 'a'), T('xfer', 300, '2026-12-05', 'a', { dst: 'b' }), T('in', 50, '2027-01-01', 'a', { excl: true })];
+  const at = (s, d) => L.balanceAt(tx, c, s, d);
+  assert.equal(at('a', '2026-11-29'), null); assert.equal(at('a', '2026-11-30'), 1000); assert.equal(at('a', '2026-12-01'), 800);
+  assert.equal(at('a', '2026-12-30'), 500); assert.equal(at('a', '2026-12-31'), 700); assert.equal(at('a', '2027-01-01'), 750);
+  assert.equal(at('b', '2026-12-05'), 305); assert.equal(at('x', '2026-12-05'), null); assert.equal(L.balanceAt([], [{ date: '2026-01-01', items: { a: 0 } }], 'a', '2026-01-02'), 0);
+  assert.equal(L.firstCount(c, 'a'), '2026-11-30'); assert.equal(L.firstCount(c, 'x'), null);
+});
+test('báo cáo: lọc nguồn và phần nằm ngoài tổng', () => {
+  const p = L.periodOf('2026-12-22', 'month'), tx = [T('in', 10, '2026-12-01', 'a'), T('xfer', 4, '2026-12-02', 'a', { dst: 'b' }), T('xfer', 3, '2026-12-31', 'b', { dst: 'a' }), T('xfer', 9, '2027-01-01', 'a', { dst: 'b' }),
+    T('out', 7, '2026-12-03', 'a', { excl: true }), T('in', 2, '2026-12-03', null, { excl: true }), T('lend', 8, '2026-12-03', 'a')];
+  assert.deepEqual(L.outside(L.ofSource(tx, 'a'), p, 'a'), { xIn: 3, xOut: 4, exIn: 0, exOut: 7 });
+  assert.deepEqual(L.outside(L.ofSource(tx, ''), p, ''), { xIn: 0, xOut: 0, exIn: 2, exOut: 7 });
+  assert.equal(L.ofSource(tx, '?').length, 1); assert.equal(L.monthTotals(L.ofSource(tx, 'b'), p).in, 0);
+});
+test('báo cáo: so với các kỳ trước', () => {
+  const m = d => L.periodOf(d, 'month'), tx = [T('out', 300, '2026-09-10', 'a', { cat: 'x' }), T('out', 999, '2026-10-31', 'a', { cat: 'x' }), T('out', 60, '2026-11-01', 'a', { cat: 'y' }), T('out', 200, '2026-12-05', 'a', { cat: 'x' }), T('out', 50, '2026-12-30', 'a', { cat: 'x' })];
+  let v = L.versus(tx, m('2026-12-22'), '2026-12-22');
+  assert.equal(v.partial, true); assert.equal(v.days, 22); assert.equal(v.n, 3); assert.equal(v.cur.out, 200); assert.equal(v.avg.out, 120); assert.equal(v.avg.cats.out.get('x'), 100);
+  v = L.versus(tx, m('2026-12-22'), '2027-01-05'); assert.equal(v.partial, false); assert.equal(v.days, 31); assert.equal(v.cur.out, 250); assert.equal(v.avg.out, 453);
+  assert.equal(L.versus(tx, m('2026-10-01'), '2027-01-05').n, 1); assert.equal(L.versus(tx, m('2026-09-01'), '2027-01-05').n, 0);
+  assert.equal(L.versus(tx, m('2027-02-01'), '2027-01-05'), null); assert.equal(L.versus([], m('2026-12-01'), '2026-12-22').n, 0); assert.equal(L.versus(tx, L.periodOf('', 'all'), '2026-12-22').n, 0);
+  // tháng 3 đã qua 30 ngày: tháng 2 ngắn hơn thì lấy trọn, không lấn sang tháng 3
+  v = L.versus([T('out', 7, '2027-02-28', 'a'), T('out', 100, '2027-03-01', 'a')], m('2027-03-30'), '2027-03-30'); assert.equal(v.n, 1); assert.equal(v.avg.out, 7);
+  v = L.versus([T('out', 7, '2028-02-29', 'a'), T('out', 9, '2028-03-31', 'a')], m('2028-03-31'), '2028-03-31'); assert.equal(v.partial, false); assert.equal(v.avg.out, 7); assert.equal(v.cur.out, 9);
+});
+test('báo cáo: chia cột', () => {
+  const b = (f, t) => { const l = L.buckets(f, t); return [l[0].unit, l.length, l[0].from, l.at(-1).to]; };
+  assert.deepEqual(b('2026-12-01', '2026-12-10'), ['day', 10, '2026-12-01', '2026-12-10']);
+  assert.deepEqual(b('2026-12-20', '2027-01-20'), ['week', 6, '2026-12-14', '2027-01-24']);
+  assert.deepEqual(b('2026-01-01', '2026-12-31'), ['month', 12, '2026-01-01', '2026-12-31']);
+  assert.deepEqual(b('2024-07-01', '2026-12-31').slice(0, 2), ['quarter', 10]);
+  assert.deepEqual(b('1990-01-01', '2026-12-31'), ['year', 12, '2015-01-01', '2026-12-31']);
+  assert.equal(L.buckets('2026-12-22', '2026-12-22').length, 1);
+});
+test('báo cáo: tên kỳ tháng', () => { assert.equal(L.monthName('2026-12'), 'Tháng 12/2026'); assert.equal(L.periodOf('2026-07-09', 'month').label, 'Tháng 7/2026'); });
