@@ -2,7 +2,7 @@ import * as L from './logic.js';
 import { S, meta } from './db.js';
 import { $, esc, money, dmy, today, amt, standalone, isIOS, U, sheets, txns, counts, srcs, totalSrcs, srcName, newest, save, empty, txRow, inOut, ico, badge, dailySrcs, PAGES, ACT, render } from './core.js';
 import { book } from './book.js';
-import { openDiffs, dueCount } from './count.js';
+import { openDiffs, dueCount, dueNames } from './count.js';
 import { srcIcon } from './icons.js';
 import { srcView } from './sources.js';
 import { savingSummary } from './savings.js';
@@ -17,7 +17,7 @@ export function home() {
   const out = [], todo = [];
   const job = (icon, title, sub, act, attrs = '', warn = '') => todo.push(`<button class="row job ${warn}" data-act="${act}" ${attrs}><i class="badge">${warn ? '!' : ico(icon)}</i><span class="grow"><b>${title}</b><span class="sub">${sub}</span></span><span class="chev"></span></button>`);
   if (isIOS && !standalone) out.push(`<div class="note"><b>Thêm vào màn hình chính trước khi nhập dữ liệu.</b><br>Bấm nút Chia sẻ của Safari, chọn "Thêm vào MH chính", rồi mở app từ biểu tượng mới. Safari và app ngoài màn hình chính lưu dữ liệu riêng, không dùng chung.</div>`);
-  if (due) job('count', `Tới hạn đếm tiền ngày ${dmy(due)}`, 'Nhập số đã đếm', 'count', `data-date="${due}"`);
+  if (due) job('count', `Tới hạn đếm tiền ngày ${dmy(due)}`, `Còn phải đếm: ${esc(dueNames(due))}`, 'count', `data-date="${due}"`);
   if (diffs.length) job('', `${diffs.length} chỗ lệch chưa xử lý`, diffs.slice(0, 3).map(x => `${esc(srcName(x.s))}, ${dmy(x.c.date)}: ${x.r.diff > 0 ? 'dư' : 'thiếu'} ${amt(Math.abs(x.r.diff))}`).join('<br>'), 'tab', 'data-k="count"', 'warn');
   const sv = savingSummary();
   if (sv?.due.length === 1) job('passbook', `${esc(sv.due[0].name)} đã đáo hạn`, `Ngày ${dmy(sv.due[0].deposit.due)}. Bấm để tất toán.`, 'srcView', `data-id="${esc(sv.due[0].id)}"`);

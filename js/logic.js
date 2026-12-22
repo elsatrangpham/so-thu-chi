@@ -73,14 +73,25 @@ export function reconcile(txns, counts, count, src) {
   return { status, actual, diff, unknown, ...e };
 }
 
-/** Ngày đếm gần nhất đã tới hạn mà chưa đếm. day = 1..31 (31 = cuối tháng). */
-export function countDue(day, counts, now, since) {
+/** Nguồn đang dùng và cần đếm: không ẩn, không phải tiết kiệm. */
+export const needsCount = s => !s.hidden && s.kind !== 'goal' && s.kind !== 'deposit' && !s.goal && !s.deposit;
+/**
+ * Các nguồn còn phải đếm cho hạn `due`: đã có số đếm trước hạn nhưng chưa có số nào từ hạn trở đi.
+ * Nguồn có mốc đầu sau hạn không bị nhắc cho hạn đó. Nguồn chưa đếm lần nào chỉ được nhắc khi chưa có mốc đếm nào khác.
+ */
+export function countLeft(due, counts, srcs) {
+  const has = (s, ok) => counts.some(c => ok(c.date) && Number.isFinite(c.items?.[s.id])), use = srcs.filter(needsCount);
+  const need = use.filter(s => has(s, d => d < due));
+  return need.length ? need.filter(s => !has(s, d => d >= due)) : use.some(s => has(s, () => true)) ? [] : use;
+}
+/** Ngày đếm gần nhất đã tới hạn mà chưa đếm đủ các nguồn. day = 1..31 (31 = cuối tháng). Không truyền srcs thì chỉ cần một số đếm. */
+export function countDue(day, counts, now, since, srcs) {
   if (!day) return null;
   const at = m => { const [y, mm] = m.split('-').map(Number); return `${m}-${p2(Math.min(day, daysIn(y, mm)))}`; };
   let due = at(monthOf(now));
   if (due > now) due = at(shiftMonth(monthOf(now), -1));
   if (since && due < since) return null;
-  return counts.some(c => c.date >= due) ? null : due;
+  return (srcs ? !countLeft(due, counts, srcs).length : counts.some(c => c.date >= due)) ? null : due;
 }
 
 /** Ngày của kỳ thứ `done` (tính từ 0); mặc định là kỳ tới. */
