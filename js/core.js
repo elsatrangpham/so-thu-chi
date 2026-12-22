@@ -59,6 +59,7 @@ export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', a
     const i = e.target, k = i.dataset.f;
     if (!k) return;
     if (i.dataset.money !== undefined) formatMoney(i);
+    if (i.dataset.calc !== undefined) f[k + 'Expr'] = showCalc(i);
     f[k] = i.type === 'checkbox' ? i.checked : i.dataset.money !== undefined ? readMoney(i) : i.value;
     change?.(f, k, me, e);
     if (i.dataset.re !== undefined && e.type === 'change') me.draw();
@@ -86,6 +87,14 @@ export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', a
   return me;
 }
 export function formatMoney(i) {
+  if (i.dataset.calc !== undefined) {
+    const eq = i.value.includes('='), n = L.calcLen(i.value.slice(i.selectionStart ?? i.value.length)), r = eq && L.calc(L.calcText(i.value));
+    i.value = r?.value ? moneyVal(r.value) : L.calcText(i.value);
+    let p = i.value.length, k = n;
+    while (p > 0 && k > 0) if (i.value[--p] !== '.') k--;
+    if (document.activeElement === i) i.setSelectionRange(p, p);
+    return;
+  }
   const neg = i.value.startsWith('−') || i.value.startsWith('-');
   const after = i.value.slice(i.selectionStart ?? i.value.length).replace(/\D/g, '').length;
   const d = i.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 13);
@@ -94,9 +103,34 @@ export function formatMoney(i) {
   while (p > 0 && k > 0) if (/\d/.test(i.value[--p])) k--;
   if (document.activeElement === i) i.setSelectionRange(p, p);
 }
-export const readMoney = i => { const d = i.value.replace(/\D/g, ''); return d ? (i.value.startsWith('−') ? -1 : 1) * Number(d) : null; };
+export const readMoney = i => { if (i.dataset.calc !== undefined && L.hasOp(i.value)) return L.calc(i.value).value ?? null; const d = i.value.replace(/\D/g, ''); return d ? (i.value.startsWith('−') ? -1 : 1) * Number(d) : null; };
 export const moneyVal = n => n == null ? '' : money(n).slice(0, -2);
-export const moneyIn = (k, v, { big, signed, name = 'Số tiền' } = {}) => {
+const calcLine = x => { const r = x && L.calc(x); return !x || r.part ? '' : r.error || '= ' + money(r.value); };
+function showCalc(i) {
+  const x = L.hasOp(i.value) ? i.value : '';
+  i.classList.toggle('expr', !!x);
+  $('output', i.closest('.calc')).textContent = calcLine(x);
+  return x;
+}
+/** Bấm + − × ÷ = cạnh ô số tiền: chèn dấu tại con trỏ, giữ bàn phím số đang mở. */
+export function calcKey({ k, op }, me) {
+  const i = $(`[data-calc][data-f="${k}"]`, me.el), on = document.activeElement === i;
+  if (op === '=') {
+    if (!L.hasOp(i.value)) return;
+    const r = L.calc(i.value);
+    if (r.error) return toast(r.error);
+    i.value = moneyVal(r.value);
+  } else {
+    const a = on ? i.selectionStart : i.value.length, z = on ? i.selectionEnd : a;
+    if (!on) i.focus();
+    i.value = i.value.slice(0, a) + op + i.value.slice(z); i.setSelectionRange(a + 1, a + 1);
+  }
+  i.dispatchEvent(new Event('input', { bubbles: true }));
+}
+document.addEventListener('mousedown', e => { if (e.target.closest?.('.ops')) e.preventDefault(); });
+/** calc: chuỗi biểu thức đang gõ (hoặc '') thì ô có thêm máy tính; biểu thức nằm ở f[k + 'Expr']. */
+export const moneyIn = (k, v, { big, signed, name = 'Số tiền', calc } = {}) => {
+  if (calc !== undefined) return `<div class="calc"><div class="amt"><input data-f="${esc(k)}" data-money data-calc class="${big ? 'big' : ''} ${calc ? 'expr' : ''}" inputmode="numeric" autocomplete="off" aria-label="${esc(name)}" placeholder="0" value="${esc(calc || moneyVal(v))}"></div><div class="ops" role="group" aria-label="Máy tính">${[['+', 'Cộng'], ['−', 'Trừ'], ['×', 'Nhân'], ['÷', 'Chia'], ['=', 'Tính kết quả']].map(([o, n]) => `<button type="button" data-act="calc" data-k="${esc(k)}" data-op="${o}" aria-label="${n}">${o}</button>`).join('')}</div><output aria-live="polite">${calcLine(calc)}</output></div>`;
   const x = `<div class="amt"><input data-f="${esc(k)}" data-money ${signed ? 'data-signed' : ''} class="${big ? 'big' : ''}" inputmode="numeric" autocomplete="off" aria-label="${esc(name)}" placeholder="0" value="${moneyVal(v)}"></div>`;
   return signed ? `<div class="signed"><button type="button" data-act="sign" aria-label="Đổi dấu âm dương">±</button>${x}</div>` : x;
 };
@@ -113,7 +147,7 @@ export function monthPick(m, act) {
 }
 export function txRow(t, showDate) {
   const where = t.type === 'xfer' ? `${srcName(t.src)} → ${srcName(t.dst)}` : srcName(t.src);
-  return `<button class="row" data-act="tx" data-id="${esc(t.id)}"><span class="grow"><b>${esc(label(t))}</b><span class="sub">${showDate ? dmy(t.date) + ' · ' : ''}${esc(where)}${t.note ? ' · ' + esc(t.note) : ''}${t.excl ? ' · không tính báo cáo' : ''}</span></span>${tint(t.amount, dirOf(t))}</button>`;
+  return `<button class="row" data-act="tx" data-id="${esc(t.id)}"><span class="grow"><b>${esc(label(t))}</b><span class="sub">${showDate ? dmy(t.date) + ' · ' : ''}${esc(where)}${t.person && (t.type === 'in' || t.type === 'out') ? ' · với ' + esc(t.person) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.excl ? ' · không tính báo cáo' : ''}</span></span>${tint(t.amount, dirOf(t))}</button>`;
 }
 
 /** Khung thu chi của một tháng, dùng ở Tổng quan, Sổ và Báo cáo. */

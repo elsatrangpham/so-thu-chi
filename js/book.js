@@ -5,7 +5,7 @@ import { $, esc, money, dmy, today, amt, U, txns, srcs, newest, label, toast, sa
 export const inFilter = t => !U.filter || (U.filter === '?' ? !t.src : t.src === U.filter || t.dst === U.filter);
 export function bookList(wholeMonth) {
   const q = plain(U.find.trim()), qn = q.replace(/\./g, '');
-  return txns().filter(t => (q ? plain(`${label(t)} ${t.note || ''}`).includes(q) || (/^\d+$/.test(qn) && String(t.amount).includes(qn)) : !wholeMonth && U.calDay ? t.date === U.calDay : t.date.startsWith(U.month))
+  return txns().filter(t => (q ? plain(`${label(t)} ${t.person || ''} ${t.note || ''}`).includes(q) || (/^\d+$/.test(qn) && String(t.amount).includes(qn)) : !wholeMonth && U.calDay ? t.date === U.calDay : t.date.startsWith(U.month))
     && inFilter(t)).sort(newest);
 }
 export function calendar() {

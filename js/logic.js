@@ -83,8 +83,9 @@ export function countDue(day, counts, now, since) {
   return counts.some(c => c.date >= due) ? null : due;
 }
 
-export function recurDate(r) {
-  const n = r.done * r.every;
+/** Ngày của kỳ thứ `done` (tính từ 0); mặc định là kỳ tới. */
+export function recurDate(r, done = r.done) {
+  const n = done * r.every;
   if (r.unit === 'day') return addDays(r.start, n);
   if (r.unit === 'week') return addDays(r.start, n * 7);
   return addMonths(r.start, r.unit === 'year' ? n * 12 : n);
@@ -164,4 +165,74 @@ export const inPeriod = (date, p) => date >= p.from && date <= p.to;
 export function periodDays(p) {
   const t = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
   return Math.round((t(p.to) - t(p.from)) / 864e5) + 1;
+}
+
+// ---------- định kỳ: kết thúc và xem trước ----------
+/** until: ngày cuối còn được tính. times: tổng số kỳ kể từ start, kỳ bỏ qua cũng tính là một kỳ. */
+export const recurEnded = (r, done = r.done) => !!(r.times && done >= r.times) || !!(r.until && recurDate(r, done) > r.until);
+/** Tối đa n ngày sắp tới, tính cả kỳ quá hạn chưa xử lý. */
+export function recurNext(r, n) {
+  const l = [];
+  for (let d = r.done; l.length < n && !recurEnded(r, d); d++) l.push(recurDate(r, d));
+  return l;
+}
+/** Số kỳ đã tới hạn mà chưa ghi hay bỏ qua, đếm tối đa `max`. */
+export function recurOverdue(r, now, max = 100) {
+  let n = 0;
+  while (n < max && !recurEnded(r, r.done + n) && recurDate(r, r.done + n) <= now) n++;
+  return n;
+}
+
+// ---------- vay nợ theo từng khoản ----------
+export const personKey = t => ((t.person || '').trim() || 'Chưa rõ tên').toLowerCase();
+const ORIGIN = { collect: 'lend', repay: 'borrow' };
+/** Lần trả t có gắn được vào khoản gốc o không: đúng chiều và cùng người. */
+export const linkOk = (t, o) => !!o && ORIGIN[t.type] === o.type && personKey(t) === personKey(o);
+/**
+ * Các khoản gốc của một người theo một chiều. list: các khoản của người đó, type: 'lend' | 'borrow'.
+ * loans: [{ t, paid, left, pays }] (left âm là trả dư); loose: lần trả chưa gắn, hoặc khoản gốc không còn.
+ * Tổng left trừ looseSum luôn bằng số còn nợ mà debts() tính.
+ */
+export function loansOf(list, type) {
+  const loans = new Map(), loose = [];
+  let looseSum = 0;
+  for (const t of list) if (t.type === type) loans.set(t.id, { t, paid: 0, left: t.amount, pays: [] });
+  for (const t of list) {
+    if (ORIGIN[t.type] !== type) continue;
+    const o = loans.get(t.loan);
+    if (o && linkOk(t, o.t)) { o.pays.push(t); o.paid += t.amount; o.left -= t.amount; } else { loose.push(t); looseSum += t.amount; }
+  }
+  return { loans: [...loans.values()], loose, looseSum };
+}
+/** Tên người đã ghi, người gần đây nhất đứng trước. */
+export function people(txns) {
+  const m = new Map();
+  for (const t of txns) {
+    const name = (t.person || '').trim(), k = name.toLowerCase(), o = m.get(k);
+    if (name && (!o || t.date > o.date)) m.set(k, { name, date: t.date });
+  }
+  return [...m.values()].sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0).map(x => x.name);
+}
+
+// ---------- máy tính trong ô số tiền ----------
+const calcChars = s => s.replace(/[*xX]/g, '×').replace(/[/:]/g, '÷').replace(/[-–]/g, '−').replace(/[^\d+−×÷]/g, '');
+export const calcLen = s => calcChars(s).length;
+export const hasOp = s => /[+−×÷]/.test(s);
+/** Dọn chữ gõ vào thành biểu thức có dấu chấm hàng nghìn. Hai dấu liền nhau thì giữ dấu sau. */
+export const calcText = s => calcChars(s).replace(/^[+−×÷]+/, '').replace(/[+−×÷]+(?=[+−×÷])/g, '')
+  .replace(/\d+/g, d => d.replace(/^0+(?=\d)/, '').slice(0, 13).replace(/\B(?=(\d{3})+$)/g, '.'));
+/** Tính biểu thức, nhân chia trước, làm tròn tới đồng. Trả { value } hoặc { error, part } (part: đang gõ dở). */
+export function calc(s) {
+  const k = s.replace(/\./g, '').match(/\d+|[+−×÷]/g) || [];
+  if (!k.length || k.length % 2 === 0) return { error: 'Phép tính còn dở', part: true };
+  let sum = 0, cur = +k[0], sign = 1;
+  for (let i = 1; i < k.length; i += 2) {
+    const op = k[i], n = +k[i + 1];
+    if (op === '×') cur *= n;
+    else if (op === '÷') { if (!n) return { error: 'Không chia được cho 0' }; cur /= n; }
+    else { sum += sign * cur; sign = op === '+' ? 1 : -1; cur = n; }
+  }
+  const x = sum + sign * cur, value = Math.round(+x.toPrecision(15));
+  if (!(value > 0)) return { error: 'Kết quả phải lớn hơn 0' };
+  return value < 1e13 ? { value } : { error: 'Kết quả quá lớn' };
 }

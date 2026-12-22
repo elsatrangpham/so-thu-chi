@@ -80,3 +80,27 @@ test('kỳ thời gian', () => {
   assert.equal(L.periodDays(p('2026-12-22', 'year')), 365);
   assert.equal(L.monthTotals([T('in', 5, '2026-12-31', 'a'), T('in', 7, '2027-01-01', 'a')], p('2026-12-01', 'month')).in, 5);
 });
+test('máy tính trong ô số tiền', () => {
+  assert.equal(L.calcText('50000+20000'), '50.000+20.000'); assert.equal(L.calcText('-50.000 đ'), '50.000'); assert.equal(L.calcText('5+*3/0012'), '5×3÷12');
+  for (const [s, v] of [['50.000+20.000×3', 110000], ['100.000÷3', 33333], ['100.000÷3×3', 100000], ['5÷2', 3], ['10−4−3', 3], ['100−10÷4+1', 99], ['7', 7], ['1.000.000÷7×7', 1000000]]) assert.equal(L.calc(s).value, v, s);
+  for (const s of ['', '5+', '5+3×']) assert.equal(L.calc(s).part, true, s);
+  assert.match(L.calc('5÷0').error, /chia/); assert.match(L.calc('5÷0×2').error, /chia/); assert.match(L.calc('5−5').error, /lớn hơn 0/); assert.match(L.calc('5−8').error, /lớn hơn 0/);
+  assert.match(L.calc('9.999.999.999.999×9.999.999.999.999').error, /quá lớn/);
+});
+test('định kỳ kết thúc và xem trước', () => {
+  const r = { start: '2026-10-31', every: 1, unit: 'month', done: 0 };
+  assert.equal(L.recurEnded(r), false); assert.deepEqual(L.recurNext(r, 5), ['2026-10-31', '2026-11-30', '2026-12-31', '2027-01-31', '2027-02-28']);
+  assert.deepEqual(L.recurNext({ ...r, times: 3, done: 1 }, 5), ['2026-11-30', '2026-12-31']); assert.equal(L.recurEnded({ ...r, times: 3, done: 3 }), true);
+  assert.deepEqual(L.recurNext({ ...r, until: '2026-12-31' }, 5).length, 3); assert.deepEqual(L.recurNext({ ...r, until: '2026-12-30' }, 5).length, 2);
+  assert.equal(L.recurOverdue(r, '2026-12-22'), 2); assert.equal(L.recurOverdue({ ...r, times: 1 }, '2026-12-22'), 1); assert.equal(L.recurOverdue({ ...r, unit: 'day', start: '2020-01-01' }, '2026-12-22'), 100);
+});
+test('vay nợ từng khoản, tổng theo người không đổi', () => {
+  const l = [T('lend', 500, '2026-01-01', 'a', { id: '1', person: 'An' }), T('lend', 300, '2026-02-01', 'a', { id: '2', person: 'an ' }), T('collect', 200, '2026-03-01', 'a', { id: '3', person: 'An', loan: '1' }),
+    T('collect', 350, '2026-03-02', 'a', { id: '4', person: 'An', loan: '2' }), T('collect', 50, '2026-03-03', 'a', { id: '5', person: 'An' }), T('collect', 10, '2026-03-04', 'a', { id: '6', person: 'An', loan: 'mất' }),
+    T('repay', 7, '2026-03-05', 'a', { id: '7', person: 'An', loan: '1' }), T('out', 9, '2026-03-06', 'a', { id: '8', person: 'Bình' })];
+  const ds = L.debts(l); assert.equal(ds.length, 1);
+  const p = ds[0], x = L.loansOf(p.txns, 'lend'), y = L.loansOf(p.txns, 'borrow');
+  assert.deepEqual(x.loans.map(o => [o.t.id, o.paid, o.left]), [['1', 200, 300], ['2', 350, -50]]); assert.deepEqual(x.loose.map(t => t.id), ['5', '6']);
+  assert.equal(x.loans.reduce((a, o) => a + o.left, 0) - x.looseSum, p.theyOwe); assert.equal(y.loose.length, 1); assert.equal(-y.looseSum, p.iOwe);
+  assert.equal(L.linkOk({ type: 'collect', person: 'Bình' }, l[0]), false); assert.deepEqual(L.people(l), ['Bình', 'An']);
+});
