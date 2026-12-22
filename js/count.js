@@ -4,12 +4,14 @@ import { $, esc, money, dmy, today, amt, U, txns, counts, srcs, srcName, cats, n
 import { txForm } from './tx.js';
 
 export const openDiffs = () => counts().flatMap(c => Object.keys(c.items).filter(s => S.sources.has(s)).map(s => ({ c, s, r: L.reconcile(txns(), counts(), c, s) }))).filter(x => x.r.status === 'diff').sort((a, b) => a.c.date < b.c.date ? 1 : -1);
-export const dueCount = () => srcs().length ? L.countDue(meta('countDay'), counts(), today(), meta('countSince')) : null;
+export const dueCount = () => srcs().length ? L.countDue(meta('countDay'), counts(), today(), meta('countSince'), srcs()) : null;
+/** Tên các nguồn còn phải đếm cho hạn đó, ví dụ: Tiền mặt, Momo. */
+export const dueNames = due => { const l = L.countLeft(due, counts(), srcs()).map(s => s.name); return l.length > 4 ? `${l.slice(0, 3).join(', ')} và ${l.length - 3} nguồn khác` : l.join(', '); };
 export const TAG = r => r.status === 'first' ? '<span class="tag first">Mốc đầu</span>' : r.status === 'ok' ? '<span class="tag ok">✓ Khớp</span>' : `<span class="tag ${r.status}">${r.status === 'diff' ? '! ' : ''}${r.diff > 0 ? 'Dư' : 'Thiếu'} <span class="n">${money(Math.abs(r.diff))}</span>${r.status === 'kept' ? ' · đã để đó' : ''}</span>`;
 export function countPage() {
   const cs = counts().sort((a, b) => a.date < b.date ? 1 : -1), due = dueCount();
   if (!srcs(true).length) return `<h1>Đối soát</h1><div class="card stack"><p>Thêm nguồn tiền trước, rồi nhập số đã đếm ở từng mốc ngày.</p><button class="btn" data-act="source">Thêm nguồn tiền</button></div>`;
-  return `<h1>Đối soát</h1><div class="card top tight"><p>${meta('countDay') ? `Đếm hằng tháng vào ${meta('countDay') === 31 ? 'ngày cuối tháng' : 'ngày ' + meta('countDay')}.` : 'Chưa chọn ngày đếm hằng tháng.'} Số đếm là số cuối ngày.</p><button class="btn" data-act="count" ${due ? `data-date="${due}"` : ''}>${due ? `Nhập số đếm ngày ${dmy(due)}` : 'Đếm tiền'}</button></div>
+  return `<h1>Đối soát</h1><div class="card top tight"><p>${meta('countDay') ? `Đếm hằng tháng vào ${meta('countDay') === 31 ? 'ngày cuối tháng' : 'ngày ' + meta('countDay')}.` : 'Chưa chọn ngày đếm hằng tháng.'} Số đếm là số cuối ngày.</p>${due ? `<p>Còn phải đếm: <b>${esc(dueNames(due))}</b></p>` : ''}<button class="btn" data-act="count" ${due ? `data-date="${due}"` : ''}>${due ? `Nhập số đếm ngày ${dmy(due)}` : 'Đếm tiền'}</button></div>
   ${cs.map(c => `<section class="card list"><div class="day head"><h2>${dmy(c.date)}</h2><button class="link" data-act="count" data-date="${c.date}">Sửa số đếm</button></div>${Object.keys(c.items).filter(s => S.sources.has(s)).map(s => { const r = L.reconcile(txns(), counts(), c, s); return `<button class="row" data-act="recon" data-id="${esc(c.id)}" data-src="${esc(s)}"><span class="grow"><b>${esc(srcName(s))}</b>${TAG(r)}</span><span class="n chev">${money(r.actual)}</span></button>`; }).join('')}</section>`).join('') || empty('Chưa có mốc đếm nào.')}`;
 }
 export function countForm(date) {
@@ -45,7 +47,8 @@ export function countForm(date) {
       if (!await save([['counts', 'put', { ...(old || { id: uid(), date: f.date }), items }]])) return false;
       U.tab = 'count'; render(); scrollTo(0, 0);
       const n = openDiffs().filter(x => x.c.date === f.date).length;
-      setTimeout(() => toast(n ? `Đã lưu mốc ${dmy(f.date)}. ${n} nguồn bị lệch.` : `Đã lưu mốc ${dmy(f.date)}. Không có nguồn nào lệch.`));
+      const due = dueCount(), rest = due ? ` Còn phải đếm: ${dueNames(due)}.` : '';
+      setTimeout(() => toast((n ? `Đã lưu mốc ${dmy(f.date)}. ${n} nguồn bị lệch.` : `Đã lưu mốc ${dmy(f.date)}. Không có nguồn nào lệch.`) + rest));
     },
   });
 }

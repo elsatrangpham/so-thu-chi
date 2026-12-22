@@ -1,75 +1,157 @@
 import * as L from './logic.js';
 import * as C from './csv.js';
 import { all, uid, meta, setMeta } from './db.js';
-import { $, esc, dmy, today, amt, tint, dirOf, DEBT, U, txns, srcs, srcName, catName, cats, toast, save, sheet, field, opts, empty, ACT, render, plain } from './core.js';
+import { $, esc, dmy, today, amt, tint, dirOf, DEBT, U, txns, srcs, srcName, toast, save, sheet, field, opts, empty, label, ACT, render } from './core.js';
 import { book } from './book.js';
 import { pickFile, readFile } from './backup.js';
 
 export function importCSV() {
   pickFile('.csv,.txt,text/csv,text/plain,text/comma-separated-values', async file => {
-    let data;
-    try { data = C.parseCSV(C.decode(await readFile(file))); } catch { return toast('Không đọc được file này'); }
+    let text, data;
+    try { text = C.decode(await readFile(file)); data = C.parseCSV(text); } catch { return toast('Không đọc được file này'); }
     if (data.head.length < 3 || !data.rows.length) return toast('File này không giống CSV của Money Lover: không thấy các cột dữ liệu');
-    importSheet(file.name, data);
+    importSheet(file.name, text, data);
   });
 }
-export const FIELDS = { date: 'Ngày', amount: 'Số tiền', cat: 'Nhóm', note: 'Ghi chú', wallet: 'Ví', person: 'Người liên quan', type: 'Loại thu hoặc chi', currency: 'Loại tiền', excl: 'Không tính báo cáo' };
+export const FIELDS = { date: 'Ngày', amount: 'Số tiền', cat: 'Nhóm', note: 'Ghi chú', wallet: 'Ví', dst: 'Nguồn đến', person: 'Với ai', type: 'Loại thu hoặc chi', currency: 'Loại tiền', excl: 'Không tính báo cáo', id: 'Mã giao dịch' };
 export const CKIND = { sign: 'Theo dấu + hoặc −', out: 'Chi', in: 'Thu', lend: 'Cho vay', borrow: 'Đi vay', collect: 'Thu nợ', repay: 'Trả nợ', excl: 'Không tính vào báo cáo' };
-export function importSheet(name, { head, rows, broken }) {
-  const f = { step: 1, map: C.guessColumns(head), kinds: {}, wallets: {} };
-  const col = k => f.map[k] < 0 ? [] : rows.map(r => (r[f.map[k]] ?? '').trim());
-  const setOrder = () => Object.assign(f, C.guessDateOrder(col('date').filter(Boolean)));
+const ORDER = [['dmy', 'Ngày/tháng/năm'], ['mdy', 'Tháng/ngày/năm']], PAGE = 30;
+export function importSheet(name, text, data = C.parseCSV(text)) {
+  const own = C.isOwn(data.head);
+  const f = { step: 1, map: C.guessColumns(data.head), kinds: {}, wallets: {}, drop: new Set(), skip: new Set(), dupSeen: new Set(), dupMode: '', adj: new Map(), names: new Map(), split: new Set(), apart: new Set(), show: {} };
+  const col = k => f.map[k] < 0 ? [] : data.rows.map(r => (r[f.map[k]] ?? '').trim());
+  const setOrder = () => { const g = C.guessDateOrder(col('date').filter(Boolean)); f.sure = own || g.sure; f.mixed = !!g.mixed; f.order = own ? 'dmy' : g.sure ? g.order : ''; };
   setOrder();
+  // Cột có dữ liệu mà app không có chỗ riêng
+  const extras = () => data.head.map((h, i) => ({ i, name: h || 'Cột ' + (i + 1) })).filter(c => !Object.values(f.map).includes(c.i)).map(c => ({ ...c, ex: data.rows.map(r => (r[c.i] ?? '').trim()).filter(Boolean) })).filter(c => c.ex.length);
+  const dropText = () => { const l = extras().filter(c => f.drop.has(c.i)); return l.length ? `Sẽ không nhập cột: ${l.map(c => esc(c.name)).join(', ')}.` : ''; };
   const step2 = () => {
-    const am = col('amount').map(C.parseAmount), ty = col('type'), cs = col('cat'), st = new Map();
-    f.signed = am.some(a => a < 0) || ty.some(Boolean);
-    rows.forEach((_, i) => { const c = cs[i] || 'Chưa có nhóm', x = st.get(c) || { n: 0 }; x.n++; st.set(c, x); });
+    const ty = col('type'), cs = col('cat'), st = new Map(), to = col('dst');
+    f.signed = col('amount').map(C.parseAmount).some(a => a < 0) || ty.some(Boolean);
+    data.rows.forEach((_, i) => { if (C.noCatNeeded(cs[i], ty[i])) return; const c = cs[i] || 'Chưa có nhóm', x = st.get(c) || { n: 0 }; x.n++; st.set(c, x); });
     f.cats = [...st].sort((a, b) => b[1].n - a[1].n);
-    f.kinds = Object.fromEntries(f.cats.map(([c]) => [c, f.kinds[c] || C.guessKind(c) || (f.signed ? 'sign' : C.looksIncome(c) ? 'in' : 'out')]));
-    f.ws = [...new Set(f.map.wallet < 0 ? [''] : col('wallet'))];
-    f.wallets = Object.fromEntries(f.ws.map(w => [w, f.wallets[w] ?? '']));
+    f.kinds = Object.fromEntries(f.cats.map(([c]) => [c, f.kinds[c] || (own ? 'sign' : C.guessKind(c)) || (f.signed ? 'sign' : C.looksIncome(c) ? 'in' : 'out')]));
+    f.ws = [...new Set([...(f.map.wallet < 0 ? [''] : col('wallet')), ...to.filter(Boolean)])];
+    const same = w => w && srcs(true).find(s => s.name.trim().toLowerCase() === w.toLowerCase())?.id;
+    f.autoSrc = f.ws.some(w => f.wallets[w] === undefined && same(w)) || f.autoSrc;
+    f.wallets = Object.fromEntries(f.ws.map(w => [w, f.wallets[w] ?? (same(w) || '')]));
   };
-  const result = () => C.build(rows, { map: f.map, order: f.order, kinds: f.kinds, wallets: f.wallets, seen: new Set(txns().map(t => t.key).filter(Boolean)) });
+  const debtRow = t => DEBT[t.type] && !t.person;
+  const result = () => {
+    const old = txns(), ids = new Map();
+    for (const t of old) for (const x of [t.ext, t.ext2]) if (x) ids.set(x, t);
+    const r = f.res = C.build(data.rows, { map: f.map, order: f.order, kinds: f.kinds, wallets: f.wallets, seen: new Set(old.flatMap(t => [t.key, t.key2]).filter(Boolean)), seenIds: ids, lines: data.lines, bad: data.bad, extra: extras().filter(c => !f.drop.has(c.i)) });
+    f.odd = [...data.issues.map(x => ({ line: data.lines[x.i], why: x.why, text: data.rows[x.i].join(' | ').slice(0, 140) })), ...r.issues].sort((a, b) => a.line - b.line);
+    f.dups = C.suspects(r.txns, old, r);
+    // Có dòng nghi trùng mới thì phải hỏi lại
+    if (f.dups.some(d => !f.dupSeen.has(r.txns[d.i].key))) f.dupMode = '';
+    f.dupSeen = new Set(f.dups.map(d => r.txns[d.i].key));
+    f.skip = new Set([...f.skip].filter(k => f.dupSeen.has(k)));
+    f.adjs = r.txns.map((t, i) => ({ i, hint: C.adjustHint(t) })).filter(x => x.hint).sort((a, b) => (a.hint === 'sure' ? 0 : 1) - (b.hint === 'sure' ? 0 : 1));
+    for (const x of f.adjs) if (!f.adj.has(r.txns[x.i].key)) f.adj.set(r.txns[x.i].key, x.hint === 'sure');
+    f.pair = C.pairTransfers(r.txns, t => t.excl && (C.looksTransfer(t.catName)));
+    groupNames();
+  };
+  const groupNames = () => {
+    const m = new Map();
+    f.res.txns.forEach((t, i) => {
+      if (!debtRow(t)) return;
+      const n = t.note.trim().toLowerCase(), k = !n || f.split.has(n) ? t.key : 'n:' + n, g = m.get(k) || { k, n, l: [] };
+      g.l.push(i); m.set(k, g);
+    });
+    f.groups = [...m.values()].sort((a, b) => b.l.length - a.l.length);
+    for (const g of f.groups) if (!f.names.has(g.k)) f.names.set(g.k, f.names.get('n:' + g.n) ?? C.nameFromNote(f.res.txns[g.l[0]].note));
+  };
+  const final = () => C.assemble(f.res.txns, {
+    skip: f.skip, excl: new Set(f.adjs.map(x => f.res.txns[x.i].key).filter(k => f.adj.get(k))),
+    names: new Map(f.groups.flatMap(g => g.l.map(i => [f.res.txns[i].key, f.names.get(g.k)]))),
+    pairs: f.pair.pairs.filter(([a]) => !f.apart.has(f.res.txns[a].key)),
+  });
+  const pageOf = (k, l) => l.slice(0, f.show[k] || PAGE), moreBtn = (k, l) => l.length > (f.show[k] || PAGE) ? `<button class="btn alt" data-act="showMore" data-k="${k}">Hiện thêm (còn ${l.length - (f.show[k] || PAGE)})</button>` : '';
+  const line = (l, r, val) => `<tr><td>${l}${r ? `<br><span class="sub">${r}</span>` : ''}</td><td>${val}</td></tr>`;
+  const summary = () => {
+    const r = f.res, l = f.list, tot = L.monthTotals(l, L.periodOf(today(), 'all')), ds = l.map(t => t.date).sort(), n = v => `<span class="n">${v}</span>`;
+    const sum = fn => { const x = l.filter(fn); return x.length ? [x.length, x.reduce((a, t) => a + t.amount, 0)] : null; };
+    const part = (title, fn) => { const x = sum(fn); return x ? line(title, `${x[0]} khoản`, amt(x[1])) : ''; };
+    const no = l.filter(t => DEBT[t.type] && !t.person).length;
+    return `<div class="card"><table class="sum">${line('Dòng trong file', '', n(data.rows.length))}${line('Sẽ nhập', l.some(t => t.key2) ? `Gồm ${l.filter(t => t.key2).length} khoản chuyển ghép từ hai dòng` : '', n(l.length))}${r.dup ? line('Đã nhập trước đây, bỏ qua', '', n(r.dup)) : ''}${f.skip.size ? line('Nghi trùng, bạn chọn bỏ qua', '', n(f.skip.size)) : ''}${r.skipped ? line('Thuộc ví không nhập', '', n(r.skipped)) : ''}${line('Không nhập được', '', n(r.errors.length))}${ds.length ? line('Khoảng ngày', '', `${dmy(ds[0])} đến ${dmy(ds.at(-1))}`) : ''}</table></div>
+    <div class="card"><h2>Tổng trong báo cáo</h2><table class="sum">${line('Tổng thu', '', tint(tot.in))}${line('Tổng chi', '', tint(-tot.out))}</table><p class="sub">So hai số này với báo cáo của Money Lover, cùng khoảng ngày, trước khi nhập.</p></div>
+    ${l.some(t => t.excl || (t.type !== 'in' && t.type !== 'out')) ? `<div class="card"><h2>Không tính báo cáo</h2><table class="sum">${part('Tiền vào', t => t.excl && t.type === 'in')}${part('Tiền ra', t => t.excl && t.type === 'out')}${part('Chuyển giữa nguồn', t => t.type === 'xfer')}${Object.entries(DEBT).map(([k, d]) => part(d, t => t.type === k)).join('')}</table></div>` : ''}
+    ${no ? `<div class="note">${no} khoản vay nợ chưa có tên, sẽ gộp chung vào "Chưa rõ tên".</div>` : ''}${dropText() ? `<p class="sub">${dropText()}</p>` : ''}`;
+  };
+  const goBtn = () => f.dups.length && !f.dupMode ? '<p class="err">Chọn cách xử lý các khoản nghi trùng ở trên trước khi nhập.</p><button class="btn" disabled>Nhập</button>' : `<button class="btn" data-act="go" ${f.list.length ? '' : 'disabled'}>Nhập ${f.list.length} khoản</button>`;
+  const retotal = me => { f.list = final(); $('#impSum', me.el).innerHTML = summary(); $('#impGo', me.el).innerHTML = goBtn(); };
+  const about = t => `${dmy(t.date)}${t.wallet ? ' · ' + esc(t.wallet) : ''}${t.note ? ' · ' + esc(t.note) : ''}`;
+  const pick = (k, on, title, sub, t) => `<label class="row pick"><input type="checkbox" data-f="${k}" ${on ? 'checked' : ''}><span class="grow"><b>${title}</b><span class="sub">${sub}</span></span>${tint(t.amount, t.type === 'xfer' ? 0 : dirOf(t))}</label>`;
+  const all2 = (act, a, b, on) => `<div class="two">${[[a, '1'], [b, '']].map(([n, v]) => `<button class="btn alt" data-act="${act}" data-v="${v}" ${on === v ? 'aria-pressed="true"' : ''}>${n}</button>`).join('')}</div>`;
+  const what = t => t.type === 'xfer' ? 'Chuyển tiền' : DEBT[t.type] || esc(t.catName);
+  const review = {
+    dups: () => f.dups.length ? `<section class="tight"><h2>Nghi trùng: ${f.dups.length} khoản</h2><p class="sub">Trong sổ đã có khoản cùng ngày, cùng số tiền và cùng chiều. Đánh dấu là bỏ qua, không nhập khoản đó.</p>${all2('dupAll', 'Bỏ qua hết', 'Vẫn nhập hết', f.dupMode === 'own' ? '-' : f.dupMode === 'skip' ? '1' : f.dupMode === 'add' ? '' : '-')}<div class="card list">${pageOf('dups', f.dups).map((d, i) => { const t = f.res.txns[d.i]; return pick('s:' + i, f.skip.has(t.key), what(t), `${about(t)}<br>${d.byId ? 'Cùng mã giao dịch, nội dung đã đổi. ' : ''}Trong sổ: ${esc(label(d.old))}, ${dmy(d.old.date)}, ${amt(d.old.amount)}${d.old.note ? ' · ' + esc(d.old.note) : ''}`, t); }).join('')}</div>${moreBtn('dups', f.dups)}</section>` : '',
+    adj: () => f.adjs.length ? `<section class="tight"><h2>Giống điều chỉnh số dư: ${f.adjs.length} khoản</h2><p class="sub">Đánh dấu là không tính vào báo cáo. App đã đánh dấu sẵn ${f.adjs.filter(x => x.hint === 'sure').length} khoản ghi rõ là điều chỉnh số dư.</p>${all2('adjAll', 'Đánh dấu hết', 'Bỏ hết', '-')}<div class="card list">${pageOf('adj', f.adjs).map((x, i) => { const t = f.res.txns[x.i]; return pick('a:' + i, f.adj.get(t.key), what(t), about(t), t); }).join('')}</div>${moreBtn('adj', f.adjs)}</section>` : '',
+    names: () => f.groups.length ? `<section class="tight"><h2>Tên người vay nợ</h2><p class="sub">File không có tên cho ${f.groups.reduce((a, g) => a + g.l.length, 0)} khoản. Tên điền sẵn là app đoán từ ghi chú, bạn sửa lại nếu sai.</p><div class="card stack">${pageOf('names', f.groups).map((g, i) => { const l = g.l.map(j => f.res.txns[j]), t = l[0], total = l.reduce((a, x) => a + x.amount, 0); return `<div class="tight">${field(`${t.note ? `"${esc(t.note)}"` : 'Không có ghi chú'}`, `<input data-f="n:${i}" value="${esc(f.names.get(g.k))}" placeholder="Nhập tên" autocomplete="off">`)}<p class="sub">${[...new Set(l.map(x => DEBT[x.type]))].join(', ')} · ${l.length > 1 ? l.length + ' khoản, ' : dmy(t.date) + ' · '}${amt(total)}</p>${l.length > 1 ? `<div><button class="link" data-act="split" data-i="${i}">Tách riêng từng khoản</button></div>` : ''}</div>`; }).join('')}</div>${moreBtn('names', f.groups)}</section>` : '',
+    pairs: () => {
+      const p = f.pair, T = f.res.txns, lost = [p.noSource.length ? `${p.noSource.length} cặp chưa ghép được vì ví chưa chọn nguồn tiền ở bước trước.` : '', p.unsure.length ? `${p.unsure.length} dòng có nhiều cách ghép nên app không tự ghép.` : '', p.single.length ? `${p.single.length} dòng không thấy vế còn lại.` : ''].filter(Boolean);
+      if (!p.pairs.length && !lost.length) return '';
+      const left = [...p.noSource.flat(), ...p.unsure, ...p.single];
+      return `<section class="tight"><h2>Chuyển tiền giữa các ví</h2>${p.pairs.length ? `<p class="sub">${p.pairs.length} cặp dòng chuyển ra và chuyển vào sẽ thành một khoản Chuyển. Bỏ đánh dấu cặp nào không đúng.</p>${all2('pairAll', 'Ghép hết', 'Không ghép', '-')}<div class="card list">${pageOf('pairs', p.pairs).map(([a, b], i) => pick('p:' + i, !f.apart.has(T[a].key), `${esc(srcName(T[a].src))} → ${esc(srcName(T[b].src))}`, `${dmy(T[a].date)}${[...new Set([T[a].note, T[b].note])].filter(Boolean).map(x => ' · ' + esc(x)).join('')}`, { type: 'xfer', amount: T[a].amount })).join('')}</div>${moreBtn('pairs', p.pairs)}` : ''}
+      ${lost.length ? `<div class="note plain">${lost.join('<br>')} Các dòng này giữ thành khoản riêng, không tính vào báo cáo.</div><details class="card"><summary>Xem ${left.length} dòng chưa ghép</summary>${left.slice(0, 100).map(i => `<p>${what(T[i])} ${tint(T[i].amount, dirOf(T[i]))}<br><span class="sub">${about(T[i])}</span></p>`).join('')}${left.length > 100 ? '<p class="sub">Chỉ hiện 100 dòng đầu.</p>' : ''}</details>` : ''}</section>`;
+    },
+  };
+  const listOf = (title, l) => l.length ? `<details class="card"><summary>${l.length} ${title}</summary>${l.slice(0, 100).map(e => `<p>Dòng ${e.line} trong file: ${esc(e.why)}<br><span class="sub">${esc(e.text)}</span></p>`).join('')}${l.length > 100 ? '<p class="sub">Chỉ hiện 100 dòng đầu.</p>' : ''}</details>` : '';
   const views = {
     1: () => {
-      const need = ['date', 'amount', 'cat'].filter(k => f.map[k] < 0);
-      const ds = col('date').filter(Boolean).slice(0, 3);
-      return `<p><b>${esc(name)}</b><br><span class="sub">${rows.length} dòng. Kiểm tra từng cột đã ghép đúng chưa.</span></p>${broken ? '<div class="note">File có dấu ngoặc kép chưa đóng, có thể bị thiếu dòng. Nên xuất lại file rồi thử lại.</div>' : ''}
-      <div class="card stack">${Object.entries(FIELDS).map(([k, n]) => `<div>${field(n + (['date', 'amount', 'cat'].includes(k) ? '' : ' (không bắt buộc)'), `<select data-f="c:${k}">${opts([['-1', 'Không có'], ...head.map((h, i) => [String(i), h || 'Cột ' + (i + 1)])], String(f.map[k]))}</select>`)}${f.map[k] >= 0 ? `<p class="sub">Ví dụ: ${esc(col(k).filter(Boolean).slice(0, 2).join('; ').slice(0, 90)) || 'cột trống'}</p>` : ''}</div>`).join('')}</div>
-      ${f.map.date >= 0 ? `<div class="card tight">${field('Kiểu ngày', `<select data-f="order" data-re>${opts([['dmy', 'Ngày/tháng/năm'], ['mdy', 'Tháng/ngày/năm']], f.order)}</select>`)}<p class="sub">${ds.map(d => `${esc(d)} được hiểu là ${dmy(C.parseDate(d, f.order)) || 'không đọc được'}`).join('<br>')}</p>${f.sure ? '' : '<p class="err">Trong file không có ngày nào đủ để phân biệt ngày với tháng. Bạn kiểm tra kỹ chỗ này.</p>'}</div>` : ''}
-      ${need.length ? `<p class="err">Còn thiếu cột: ${need.map(k => FIELDS[k]).join(', ')}</p>` : ''}<button class="btn" data-act="next" ${need.length ? 'disabled' : ''}>Tiếp tục</button>`;
+      const need = ['date', 'amount', 'cat'].filter(k => f.map[k] < 0), ds = col('date').filter(Boolean), ex = extras();
+      const say = d => d ? `ngày ${+d.slice(8)} tháng ${+d.slice(5, 7)}` : 'không đọc được';
+      const read = o => { const l = ds.map(d => C.parseDate(d, o)).filter(Boolean).sort(); return l.length ? `${esc(ds[0])} là ${say(C.parseDate(ds[0], o))}. Cả file: ${dmy(l[0])} đến ${dmy(l.at(-1))}${l.length < ds.length ? `, ${ds.length - l.length} dòng không đọc được` : ''}` : 'Không đọc được ngày nào'; };
+      return `<p><b>${esc(name)}</b><br><span class="sub">${data.rows.length} dòng. Kiểm tra từng cột đã ghép đúng chưa.</span></p>${data.issues.length || data.bad.size ? `<div class="note">${data.issues.length + data.bad.size} dòng có ghi chú xuống dòng, thừa dấu ngoặc kép hoặc thừa cột. Bước cuối có danh sách để bạn kiểm tra.</div>` : ''}
+      <div class="card stack">${Object.entries(FIELDS).filter(([k]) => k !== 'dst' || own).map(([k, n]) => `<div>${field(n + (['date', 'amount', 'cat'].includes(k) ? '' : ' (không bắt buộc)'), `<select data-f="c:${k}">${opts([['-1', 'Không có'], ...data.head.map((h, i) => [String(i), h || 'Cột ' + (i + 1)])], String(f.map[k]))}</select>`)}${f.map[k] >= 0 ? `<p class="sub">Ví dụ: ${esc(col(k).filter(Boolean).slice(0, 2).join('; ').slice(0, 90)) || 'cột trống'}</p>` : ''}</div>`).join('')}</div>
+      ${ex.length ? `<section class="tight"><h2>Cột app không có chỗ riêng</h2><p class="sub">Đánh dấu để chép vào ghi chú của từng khoản.</p><div class="card list">${ex.map(c => `<label class="row pick"><input type="checkbox" data-f="x:${c.i}" ${f.drop.has(c.i) ? '' : 'checked'}><span class="grow"><b>${esc(c.name)}</b><span class="sub">${c.ex.length} dòng có dữ liệu. Ví dụ: ${esc(c.ex[0].slice(0, 60))}</span></span></label>`).join('')}</div><p class="err" id="impDrop">${dropText()}</p></section>` : ''}
+      ${f.map.date < 0 ? '' : f.sure ? `<div class="card tight">${field('Kiểu ngày', `<select data-f="order" data-re>${opts(ORDER, f.order)}</select>`)}<p class="sub">${read(f.order)}</p></div>` : `<section class="tight"><h2>Chọn kiểu ngày</h2><div class="note">${f.mixed ? 'File lẫn cả hai kiểu ngày. Chọn sai thì một phần giao dịch bị đảo ngày với tháng.' : 'Trong file không có ngày nào đủ để phân biệt ngày với tháng, nên app không tự đoán.'}</div>${ORDER.map(([v, n]) => `<button class="btn alt choice" data-act="set" data-k="order" data-v="${v}" aria-pressed="${f.order === v}"><b>${n}</b><span class="sub">${read(v)}</span></button>`).join('')}</section>`}
+      ${need.length ? `<p class="err">Còn thiếu cột: ${need.map(k => FIELDS[k]).join(', ')}</p>` : f.order ? '' : '<p class="err">Chọn kiểu ngày để tiếp tục.</p>'}<button class="btn" data-act="next" ${need.length || !f.order ? 'disabled' : ''}>Tiếp tục</button>`;
     },
-    2: () => `<section class="tight"><h2>Nguồn tiền của giao dịch cũ</h2><div class="card stack">${f.ws.map((w, i) => field(w ? 'Ví: ' + esc(w) : 'Tất cả giao dịch', `<select data-f="w:${i}">${opts([['', 'Chưa rõ nguồn'], ...srcs(true).map(s => [s.id, s.name]), ...(f.ws.length > 1 ? [['skip', 'Không nhập ví này']] : [])], f.wallets[w])}</select>`)).join('')}</div><p class="sub">Chưa rõ nguồn: vẫn có trong sổ và báo cáo, không ảnh hưởng số dư từng nguồn.</p></section>
+    2: () => `<section class="tight"><h2>Nguồn tiền của giao dịch cũ</h2>${f.autoSrc ? '<p class="sub">Ví trùng tên với nguồn tiền trong app đã được chọn sẵn.</p>' : ''}<div class="card stack">${f.ws.map((w, i) => field(w ? 'Ví: ' + esc(w) : f.ws.length > 1 ? 'Giao dịch không ghi ví' : 'Tất cả giao dịch', `<select data-f="w:${i}">${opts([['', 'Chưa rõ nguồn'], ...srcs(true).map(s => [s.id, s.name]), ...(f.ws.length > 1 ? [['skip', 'Không nhập ví này']] : [])], f.wallets[w])}</select>`)).join('')}</div><p class="sub">Chưa rõ nguồn: vẫn có trong sổ và báo cáo, không ảnh hưởng số dư từng nguồn.</p></section>
       <section class="tight"><h2>Loại của từng nhóm</h2>${f.signed ? '' : '<div class="note">Số tiền trong file không có dấu trừ, nên app phải đoán nhóm nào là thu, nhóm nào là chi. Bạn kiểm tra kỹ từng dòng.</div>'}<div class="card stack">${f.cats.map(([c, x], i) => field(`${esc(c)} (${x.n} khoản)`, `<select data-f="k:${i}">${opts(Object.entries(CKIND).filter(([k]) => k !== 'sign' || f.signed), f.kinds[c])}</select>`)).join('')}</div></section>
       <button class="btn" data-act="next">Xem trước</button><button class="btn alt" data-act="back">Quay lại</button>`,
     3: () => {
-      const r = f.res, sum = k => r.txns.filter(t => t.type === k).reduce((a, t) => a + t.amount, 0), ds = r.txns.map(t => t.date).sort();
-      return `<div class="card"><table class="sum"><tr><td>Dòng trong file</td><td class="n">${rows.length}</td></tr><tr><td>Sẽ nhập</td><td class="n">${r.txns.length}</td></tr>${r.dup ? `<tr><td>Đã nhập trước đây, bỏ qua</td><td class="n">${r.dup}</td></tr>` : ''}${r.skipped ? `<tr><td>Thuộc ví không nhập</td><td class="n">${r.skipped}</td></tr>` : ''}<tr><td>Không nhập được</td><td class="n">${r.errors.length}</td></tr>${ds.length ? `<tr><td>Khoảng ngày</td><td>${dmy(ds[0])} đến ${dmy(ds.at(-1))}</td></tr>` : ''}${['in', 'out', ...Object.keys(DEBT)].filter(k => sum(k)).map(k => `<tr><td>${k === 'in' ? 'Tổng thu' : k === 'out' ? 'Tổng chi' : DEBT[k]}</td><td>${amt(sum(k))}</td></tr>`).join('')}</table></div><p class="sub">So tổng thu, tổng chi với Money Lover trước khi nhập.</p>
-      ${r.errors.length ? `<details class="card"><summary>${r.errors.length} dòng không nhập được</summary>${r.errors.slice(0, 100).map(e => `<p>Giao dịch thứ ${e.line - 1}: ${esc(e.why)}<br><span class="sub">${esc(e.text)}</span></p>`).join('')}${r.errors.length > 100 ? '<p class="sub">Chỉ hiện 100 dòng đầu.</p>' : ''}</details>` : ''}
-      <section class="tight"><h2>Xem thử</h2><div class="card list">${r.txns.slice(0, 5).map(t => `<div class="row"><span class="grow"><b>${esc(t.catName)}</b><span class="sub">${dmy(t.date)} · ${esc(srcName(t.src))}${t.note ? ' · ' + esc(t.note) : ''}</span></span>${tint(t.amount, dirOf(t))}</div>`).join('') || empty('Không có khoản mới để nhập.')}</div></section>
-      <button class="btn" data-act="go" ${r.txns.length ? '' : 'disabled'}>Nhập ${r.txns.length} khoản</button><button class="btn alt" data-act="back">Quay lại</button>`;
+      f.list = final();
+      return `<div id="impSum" class="stack">${summary()}</div>${listOf('dòng không nhập được', f.res.errors)}${listOf('dòng nên kiểm tra lại', f.odd)}
+      ${review.dups()}${review.adj()}${review.names()}${review.pairs()}
+      <section class="tight"><h2>Xem thử</h2><div class="card list">${f.list.slice(0, 5).map(t => `<div class="row"><span class="grow"><b>${what(t)}</b><span class="sub">${dmy(t.date)} · ${esc(srcName(t.src))}${t.person ? ' · ' + esc(t.person) : ''}${t.note ? ' · ' + esc(t.note) : ''}</span></span>${tint(t.amount, t.type === 'xfer' ? 0 : dirOf(t))}</div>`).join('') || empty('Không có khoản mới để nhập.')}</div></section>
+      <div id="impGo" class="tight">${goBtn()}</div><button class="btn alt" data-act="back">Quay lại</button>`;
     },
   };
   let busy = false;
   sheet({
-    title: 'Nhập từ Money Lover', f, view: () => `<div class="stack">${views[f.step]()}</div>`,
+    title: own ? 'Nhập từ file CSV' : 'Nhập từ Money Lover', f, view: () => `<div class="stack">${views[f.step]()}</div>`,
     change: (f, k, me, e) => {
-      if (e.type !== 'change') return;
-      const i = +k.slice(2), v = f[k];
+      const i = +k.slice(2), v = f[k], T = f.res?.txns;
       if (k[1] !== ':') return;
-      if (k[0] === 'c') { f.map[k.slice(2)] = +v; if (k === 'c:date') setOrder(); me.draw(); }
+      if (k[0] === 'n') { f.names.set(f.groups[i].k, v); if (e.type === 'change') retotal(me); return; }
+      if (e.type !== 'change') return;
+      const put = (set, key, on) => on ? set.add(key) : set.delete(key);
+      if (k[0] === 'c') { f.map[k.slice(2)] = +v; data = C.parseCSV(text, f.map); if (k === 'c:date') setOrder(); me.draw(); }
+      if (k[0] === 'x') { put(f.drop, i, !v); $('#impDrop', me.el).innerHTML = dropText(); }
       if (k[0] === 'w') f.wallets[f.ws[i]] = v;
       if (k[0] === 'k') f.kinds[f.cats[i][0]] = v;
+      if (k[0] === 's') { put(f.skip, T[f.dups[i].i].key, v); f.dupMode = 'own'; me.el.querySelectorAll('[data-act=dupAll]').forEach(b => b.removeAttribute('aria-pressed')); retotal(me); }
+      if (k[0] === 'a') { f.adj.set(T[f.adjs[i].i].key, v); retotal(me); }
+      if (k[0] === 'p') { put(f.apart, T[f.pair.pairs[i][0]].key, !v); retotal(me); }
     },
     acts: {
-      next: (_, me) => { f.step++; f.step === 2 ? step2() : f.res = result(); me.draw(); me.el.scrollTop = 0; },
+      next: (_, me) => { f.step++; f.step === 2 ? step2() : result(); me.draw(); me.el.scrollTop = 0; },
       back: (_, me) => { f.step--; me.draw(); me.el.scrollTop = 0; },
+      showMore: (d, me) => { f.show[d.k] = (f.show[d.k] || PAGE) + 100; me.draw(); },
+      dupAll: (d, me) => { f.dupMode = d.v ? 'skip' : 'add'; f.skip = new Set(d.v ? f.dupSeen : []); me.draw(); },
+      adjAll: (d, me) => { for (const x of f.adjs) f.adj.set(f.res.txns[x.i].key, !!d.v); me.draw(); },
+      pairAll: (d, me) => { f.apart = new Set(d.v ? [] : f.pair.pairs.map(([a]) => f.res.txns[a].key)); me.draw(); },
+      split: (d, me) => { f.split.add(f.groups[+d.i].n); groupNames(); me.draw(); },
       go: async (_, me) => {
-        if (busy) return;
+        if (busy || (f.dups.length && !f.dupMode)) return;
         busy = true;
-        const batch = uid(), ops = [], ids = new Map(all('cats').map(c => [c.kind + c.name.toLowerCase(), c.id])), T0 = Date.now();
-        f.res.txns.forEach(({ catName: cn, person, ...t }, i) => {
+        const batch = uid(), ops = [], ids = new Map(all('cats').map(c => [c.kind + c.name.toLowerCase(), c.id])), T0 = Date.now(), list = final();
+        list.forEach(({ catName: cn, person, ...t }, i) => {
           const x = { ...t, id: uid(), t: T0 + i, imp: batch };
+          if (person) x.person = person;
           if (t.type === 'in' || t.type === 'out') {
             const k = t.type + cn.toLowerCase();
             if (!ids.has(k)) { const c = { id: uid(), name: cn, kind: t.type }; ids.set(k, c.id); ops.push(['cats', 'put', c]); }
@@ -77,10 +159,10 @@ export function importSheet(name, { head, rows, broken }) {
           } else { x.person = person || ''; x.excl = false; }
           ops.push(['txns', 'put', x]);
         });
-        ops.push(setMeta('imports', [...meta('imports', []), { id: batch, name, date: today(), n: f.res.txns.length }]));
-        const n = f.res.txns.length, ok = await save(ops);
+        ops.push(setMeta('imports', [...meta('imports', []), { id: batch, name, date: today(), n: list.length }]));
+        const n = list.length, ok = await save(ops);
         busy = false;
-        if (ok) { U.month = L.monthOf(f.res.txns.map(t => t.date).sort().at(-1)); U.tab = 'book'; U.calDay = ''; me.close(); render(); toast(`Đã nhập ${n} khoản`); }
+        if (ok) { U.month = L.monthOf(list.map(t => t.date).sort().at(-1)); U.tab = 'book'; U.calDay = ''; me.close(); render(); toast(`Đã nhập ${n} khoản`); }
       },
     },
   });
