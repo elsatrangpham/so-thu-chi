@@ -116,16 +116,22 @@ function txRow(t, showDate) {
   return `<button class="row" data-act="tx" data-id="${esc(t.id)}"><span class="grow"><b>${esc(label(t))}</b><span class="sub">${showDate ? dmy(t.date) + ' · ' : ''}${esc(where)}${t.note ? ' · ' + esc(t.note) : ''}${t.excl ? ' · không tính báo cáo' : ''}</span></span>${tint(t.amount, dirOf(t))}</button>`;
 }
 
+/** Khung thu chi của một tháng, dùng ở Tổng quan, Sổ và Báo cáo. */
+const inOut = r => `<div class="io"><div><p class="sub"><i class="dot"></i>Thu</p><b>${tint(r.in)}</b></div><div><p class="sub"><i class="dot out"></i>Chi</p><b>${tint(-r.out)}</b></div></div>`;
+
 // ---------- các tab ----------
 const ICON = {
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', book: '<path d="M6 4h13v16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 9h7M8 13h7"/>',
   count: '<path d="M12 4v16M7 20h10M4 8h16M4 8l-2 6h5zM20 8l-3 6h5z"/>', more: '<path d="M4 7h16M4 12h16M4 17h16"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  report: '<path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/>', budgets: '<path d="M4 16a8 8 0 1 1 16 0M12 16l4-5M4 20h16"/>', debts: '<path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>', recurring: '<path d="M5 11a7 7 0 0 1 12-4l2 2M19 4v5h-5M19 13a7 7 0 0 1-12 4l-2-2M5 20v-5h5"/>',
+  cash: '<path d="M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M6 12h.01M18 12h.01"/>', bank: '<path d="M4 9l8-5 8 5zM6 12v5M10 12v5M14 12v5M18 12v5M4 20h16"/>', ewallet: '<path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2"/>', other: '<path d="M4 7h14v12H4zM4 7l10-3v3M14 13h4"/>',
+  save: '<path d="M12 4v11M8 11l4 4 4-4M5 19h14"/>',
 };
 const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const PAGES = { home, book, count: countPage, more };
 function render() {
   $('#page').innerHTML = `<div class="stack">${PAGES[tab]()}</div>`;
-  const b = (k, n) => `<button data-act="tab" data-k="${k}" ${tab === k ? 'aria-current="page"' : ''}>${ico(k)}${n}</button>`;
+  const b = (k, n) => `<button data-act="tab" data-k="${k}" ${tab === k ? 'aria-current="page"' : ''}><i>${ico(k)}</i>${n}</button>`;
   $('#tabs').innerHTML = b('home', 'Tổng quan') + b('book', 'Sổ') + `<button class="add" data-act="add" aria-label="Ghi khoản mới">${ico('plus')}</button>` + b('count', 'Đối soát') + b('more', 'Thêm');
 }
 const openDiffs = () => counts().flatMap(c => Object.keys(c.items).filter(s => S.sources.has(s)).map(s => ({ c, s, r: L.reconcile(txns(), counts(), c, s) }))).filter(x => x.r.status === 'diff').sort((a, b) => a.c.date < b.c.date ? 1 : -1);
@@ -136,20 +142,23 @@ function home() {
   const now = today(), list = srcs(), b = new Map(list.map(s => [s.id, L.balance(txns(), counts(), s.id, now)]));
   const total = [...b.values()].reduce((a, x) => a + (x?.amount || 0), 0), m = L.monthOf(now), r = L.monthTotals(txns(), m);
   const due = dueCount(), diffs = openDiffs(), rules = dueRules(), bk = meta('backup'), n = S.txns.size;
-  const out = [];
+  const out = [], todo = [];
+  const job = (icon, title, sub, act, attrs = '', warn = '') => todo.push(`<button class="row job ${warn}" data-act="${act}" ${attrs}><i class="badge">${warn ? '!' : ico(icon)}</i><span class="grow"><b>${title}</b><span class="sub">${sub}</span></span><span class="chev"></span></button>`);
   if (isIOS && !standalone) out.push(`<div class="note"><b>Thêm vào màn hình chính trước khi nhập dữ liệu.</b><br>Bấm nút Chia sẻ của Safari, chọn "Thêm vào MH chính", rồi mở app từ biểu tượng mới. Safari và app ngoài màn hình chính lưu dữ liệu riêng, không dùng chung.</div>`);
-  if (due) out.push(`<div class="note"><b>Tới hạn đếm tiền ngày ${dmy(due)}</b><br><button class="link" data-act="count" data-date="${due}">Nhập số đã đếm</button></div>`);
-  if (diffs.length) out.push(`<div class="note"><b>${diffs.length} chỗ lệch chưa xử lý</b>${diffs.slice(0, 3).map(x => `<br>${esc(srcName(x.s))}, ${dmy(x.c.date)}: ${x.r.diff > 0 ? 'dư' : 'thiếu'} ${amt(Math.abs(x.r.diff))}`).join('')}<br><button class="link" data-act="tab" data-k="count">Xem đối soát</button></div>`);
-  if (rules.length) out.push(`<div class="note plain"><b>${rules.length} khoản định kỳ tới hạn</b><br><button class="link" data-act="recurring">Xem và ghi</button></div>`);
-  if (n >= 20 && (!bk || L.addDays(bk, 30) < now)) out.push(`<div class="note plain">${bk ? `Lần sao lưu gần nhất: ${dmy(bk)}.` : 'Chưa sao lưu lần nào.'} Dữ liệu chỉ nằm trên máy này, xoá app là mất.<br><button class="link" data-act="backup">Sao lưu</button></div>`);
+  if (due) job('count', `Tới hạn đếm tiền ngày ${dmy(due)}`, 'Nhập số đã đếm', 'count', `data-date="${due}"`);
+  if (diffs.length) job('', `${diffs.length} chỗ lệch chưa xử lý`, diffs.slice(0, 3).map(x => `${esc(srcName(x.s))}, ${dmy(x.c.date)}: ${x.r.diff > 0 ? 'dư' : 'thiếu'} ${amt(Math.abs(x.r.diff))}`).join('<br>'), 'tab', 'data-k="count"', 'warn');
+  if (rules.length) job('recurring', `${rules.length} khoản định kỳ tới hạn`, 'Xem và ghi', 'recurring');
+  if (list.length && !meta('countDay')) job('count', 'Chưa chọn ngày đếm tiền hằng tháng', 'Chọn ngày đếm', 'settings');
+  if (n >= 20 && (!bk || L.addDays(bk, 30) < now)) job('save', bk ? `Lần sao lưu gần nhất: ${dmy(bk)}` : 'Chưa sao lưu lần nào', 'Dữ liệu chỉ nằm trên máy này, xoá app là mất. Bấm để sao lưu.', 'backup');
+  const monthBox = `<div class="inner"><div class="head"><h2>${L.monthName(m)}</h2><button class="link" data-act="report">Báo cáo</button></div>${inOut(r)}</div>`, jobs = todo.length ? `<div class="card list">${todo.join('')}</div>` : '';
+  if (list.length) out.push(`<section class="card top"><h1 class="sub">Tổng số dư</h1><p class="hero n">${money(total)}</p>${monthBox}</section>`, jobs);
+  else out.push(jobs);
   if (!list.length) out.push(`<div><h1>Sổ Thu Chi</h1><p class="sub">Dữ liệu chỉ lưu trên máy này.</p></div><div class="card stack"><div><h2>1. Thêm nguồn tiền</h2><p class="sub">Tiền mặt, ngân hàng, ví điện tử, kèm số dư đang có.</p></div><button class="btn" data-act="source">Thêm nguồn tiền</button><div><h2>2. Chuyển dữ liệu từ Money Lover</h2><p class="sub">Chọn file CSV đã xuất. File được đọc ngay trên máy.</p></div><button class="btn alt" data-act="import">Nhập file CSV</button></div>`);
   else {
-    out.push(`<div><p class="sub">Tổng số dư</p><p class="hero n">${money(total)}</p></div>`);
-    out.push(`<section class="tight"><div class="head"><h2>Nguồn tiền</h2><button class="link" data-act="source">Thêm nguồn</button></div><div class="card list">${list.map(s => { const x = b.get(s.id); return `<button class="row" data-act="srcView" data-id="${esc(s.id)}"><span class="grow"><b>${esc(s.name)}</b><span class="sub">${x ? 'Mốc đếm ' + dmy(x.base.date) : 'Chưa có mốc đếm'}</span></span><span class="n chev">${x ? money(x.amount) : 'Chưa rõ'}</span></button>`; }).join('')}</div></section>`);
-    if (!meta('countDay')) out.push(`<div class="note plain">Chưa chọn ngày đếm tiền hằng tháng.<br><button class="link" data-act="settings">Chọn ngày đếm</button></div>`);
+    out.push(`<section class="tight"><div class="head"><h2>Nguồn tiền</h2><button class="link" data-act="source">Thêm nguồn</button></div><div class="card list">${list.map(s => { const x = b.get(s.id); return `<button class="row" data-act="srcView" data-id="${esc(s.id)}"><i class="badge">${ico(ICON[s.kind] ? s.kind : 'other')}</i><span class="grow"><b>${esc(s.name)}</b><span class="sub">${x ? 'Mốc đếm ' + dmy(x.base.date) : 'Chưa có mốc đếm'}</span></span><span class="n chev">${x ? money(x.amount) : 'Chưa rõ'}</span></button>`; }).join('')}</div></section>`);
   }
   if (n || list.length) {
-    out.push(`<section class="tight"><div class="head"><h2>${L.monthName(m)}</h2><button class="link" data-act="report">Báo cáo</button></div><div class="card two"><div><p class="sub"><i class="dot"></i>Thu</p><b>${tint(r.in)}</b></div><div><p class="sub"><i class="dot out"></i>Chi</p><b>${tint(-r.out)}</b></div></div></section>`);
+    if (!list.length) out.push(`<section class="card top">${monthBox}</section>`);
     const bs = budgetRows(m);
     if (bs) out.push(`<section class="tight"><div class="head"><h2>Ngân sách</h2><button class="link" data-act="budgets">Sửa</button></div><div class="card list">${bs}</div></section>`);
     const recent = txns().sort(newest).slice(0, 5);
@@ -170,7 +179,7 @@ function calendar() {
   return `<div class="card cal">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(d => `<span class="wd">${d}</span>`).join('')}${L.calendarDays(month).map(d => {
     const n = +d.slice(8), v = nets.get(d);
     if (!d.startsWith(month)) return `<span class="off">${n}</span>`;
-    return `<button data-act="day" data-date="${d}" class="${d > now ? 'later' : ''}" ${d === now ? 'aria-current="date"' : ''} aria-pressed="${d === calDay}" aria-label="${dmy(d)}${v === undefined ? '' : `, ${v > 0 ? 'thu nhiều hơn chi' : v < 0 ? 'chi nhiều hơn thu' : 'thu bằng chi'} ${money(Math.abs(v))}`}"><b>${n}</b>${v === undefined ? '' : `<small class="n ${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${L.short(Math.abs(v))}</small>`}</button>`;
+    return `<button data-act="day" data-date="${d}" class="${d > now ? 'later' : ''} ${v === undefined ? '' : 'has'}" ${d === now ? 'aria-current="date"' : ''} aria-pressed="${d === calDay}" aria-label="${dmy(d)}${v === undefined ? '' : `, ${v > 0 ? 'thu nhiều hơn chi' : v < 0 ? 'chi nhiều hơn thu' : 'thu bằng chi'} ${money(Math.abs(v))}`}"><b>${n}</b>${v === undefined ? '' : `<small class="n ${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${L.short(Math.abs(v))}</small>`}</button>`;
   }).join('')}</div>`;
 }
 function bookBody() {
@@ -178,29 +187,28 @@ function bookBody() {
   for (const t of bookList(true)) { if (r[t.type] !== undefined && !t.excl) r[t.type] += t.amount; }
   for (const t of list.slice(0, 400)) days.set(t.date, [...(days.get(t.date) || []), t]);
   const off = meta('calHidden', false);
-  return `<div class="stack">${find && !list.length ? '' : `<div class="card"><div class="two"><div><p class="sub"><i class="dot"></i>Thu</p><b>${tint(r.in)}</b></div><div><p class="sub"><i class="dot out"></i>Chi</p><b>${tint(-r.out)}</b></div></div>${find ? '' : `<button class="caltog" data-act="calToggle" aria-expanded="${!off}">${off ? 'Hiện lịch' : 'Ẩn lịch'}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${off ? 'M2 4l4 4 4-4' : 'M2 8l4-4 4 4'}"/></svg></button>`}</div>`}
+  return `<div class="stack">${find && !list.length ? '' : `<div class="card total">${inOut(r)}${find ? '' : `<button class="caltog" data-act="calToggle" aria-expanded="${!off}">${off ? 'Hiện lịch' : 'Ẩn lịch'}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${off ? 'M2 4l4 4 4-4' : 'M2 8l4-4 4 4'}"/></svg></button>`}</div>`}
   ${find || off ? '' : calendar()}
   ${!find && calDay ? `<div class="head"><b>Đang xem ngày ${dmy(calDay)}</b><button class="link" data-act="day" data-date="${calDay}">Xem cả tháng</button></div>` : ''}
   ${list.length ? '' : empty(find ? 'Không tìm thấy khoản nào.' : calDay ? 'Ngày này chưa có khoản nào. Bấm dấu + để ghi.' : 'Tháng này chưa có khoản nào.')}
   ${filter === '?' && list.length && srcs().length ? `<button class="btn alt" data-act="assign">Gán nguồn cho ${list.length} khoản này</button>` : ''}
-  ${[...days].map(([d, l]) => { const net = L.dayNets(l).get(d); return `<section class="tight"><div class="day"><span>${dmy(d)}</span>${list.length <= 400 ? (net === undefined ? '' : amt(net, true)) : ''}</div><div class="card list">${l.map(t => txRow(t)).join('')}</div></section>`; }).join('')}
+  ${[...days].map(([d, l]) => { const net = L.dayNets(l).get(d); return `<section class="card list"><div class="day"><span>${dmy(d)}</span>${list.length <= 400 ? (net === undefined ? '' : amt(net, true)) : ''}</div>${l.map(t => txRow(t)).join('')}</section>`; }).join('')}
   ${list.length > 400 ? `<p class="sub">Đang hiện 400 trên ${list.length} khoản. Tìm cụ thể hơn để thu hẹp.</p>` : ''}</div>`;
 }
-function book() { return `<h1>Sổ giao dịch</h1><input id="find" type="search" placeholder="Tìm nhóm, ghi chú, số tiền" aria-label="Tìm trong mọi tháng" value="${esc(find)}">
-  <select data-ch="filter" aria-label="Lọc nguồn tiền">${opts([['', 'Mọi nguồn tiền'], ...srcs(true).map(s => [s.id, s.name]), ['?', 'Chưa rõ nguồn']], filter)}</select>${find ? '<p class="sub">Đang tìm trong mọi tháng</p>' : monthPick(month, 'month')}<div id="book">${bookBody()}</div>`; }
+function book() { return `<h1>Sổ giao dịch</h1><div class="tight"><input id="find" type="search" placeholder="Tìm nhóm, ghi chú, số tiền" aria-label="Tìm trong mọi tháng" value="${esc(find)}">
+  <select data-ch="filter" aria-label="Lọc nguồn tiền">${opts([['', 'Mọi nguồn tiền'], ...srcs(true).map(s => [s.id, s.name]), ['?', 'Chưa rõ nguồn']], filter)}</select>${find ? '<p class="sub">Đang tìm trong mọi tháng</p>' : monthPick(month, 'month')}</div><div id="book">${bookBody()}</div>`; }
 
 const TAG = r => r.status === 'first' ? '<span class="tag first">Mốc đầu</span>' : r.status === 'ok' ? '<span class="tag ok">✓ Khớp</span>' : `<span class="tag ${r.status}">${r.status === 'diff' ? '! ' : ''}${r.diff > 0 ? 'Dư' : 'Thiếu'} <span class="n">${money(Math.abs(r.diff))}</span>${r.status === 'kept' ? ' · đã để đó' : ''}</span>`;
 function countPage() {
   const cs = counts().sort((a, b) => a.date < b.date ? 1 : -1), due = dueCount();
   if (!srcs(true).length) return `<h1>Đối soát</h1><div class="card stack"><p>Thêm nguồn tiền trước, rồi nhập số đã đếm ở từng mốc ngày.</p><button class="btn" data-act="source">Thêm nguồn tiền</button></div>`;
-  return `<h1>Đối soát</h1><p class="sub">${meta('countDay') ? `Đếm hằng tháng vào ${meta('countDay') === 31 ? 'ngày cuối tháng' : 'ngày ' + meta('countDay')}.` : 'Chưa chọn ngày đếm hằng tháng.'} Số đếm là số cuối ngày.</p>
-  <button class="btn" data-act="count" ${due ? `data-date="${due}"` : ''}>${due ? `Nhập số đếm ngày ${dmy(due)}` : 'Đếm tiền'}</button>
-  ${cs.map(c => `<section class="tight"><div class="head"><h2>${dmy(c.date)}</h2><button class="link" data-act="count" data-date="${c.date}">Sửa số đếm</button></div><div class="card list">${Object.keys(c.items).filter(s => S.sources.has(s)).map(s => { const r = L.reconcile(txns(), counts(), c, s); return `<button class="row" data-act="recon" data-id="${esc(c.id)}" data-src="${esc(s)}"><span class="grow"><b>${esc(srcName(s))}</b>${TAG(r)}</span><span class="n chev">${money(r.actual)}</span></button>`; }).join('')}</div></section>`).join('') || empty('Chưa có mốc đếm nào.')}`;
+  return `<h1>Đối soát</h1><div class="card top tight"><p>${meta('countDay') ? `Đếm hằng tháng vào ${meta('countDay') === 31 ? 'ngày cuối tháng' : 'ngày ' + meta('countDay')}.` : 'Chưa chọn ngày đếm hằng tháng.'} Số đếm là số cuối ngày.</p><button class="btn" data-act="count" ${due ? `data-date="${due}"` : ''}>${due ? `Nhập số đếm ngày ${dmy(due)}` : 'Đếm tiền'}</button></div>
+  ${cs.map(c => `<section class="card list"><div class="day head"><h2>${dmy(c.date)}</h2><button class="link" data-act="count" data-date="${c.date}">Sửa số đếm</button></div>${Object.keys(c.items).filter(s => S.sources.has(s)).map(s => { const r = L.reconcile(txns(), counts(), c, s); return `<button class="row" data-act="recon" data-id="${esc(c.id)}" data-src="${esc(s)}"><span class="grow"><b>${esc(srcName(s))}</b>${TAG(r)}</span><span class="n chev">${money(r.actual)}</span></button>`; }).join('')}</section>`).join('') || empty('Chưa có mốc đếm nào.')}`;
 }
 function more() {
   const g = (t, l) => `<section class="tight"><h2>${t}</h2><div class="card list">${l.map(([a, n, d]) => `<button class="row" data-act="${a}"><span class="grow"><b>${n}</b>${d ? `<span class="sub">${d}</span>` : ''}</span><span class="chev"></span></button>`).join('')}</div></section>`;
   const bk = meta('backup');
-  return '<h1>Thêm</h1>' + g('Theo dõi', [['report', 'Báo cáo'], ['budgets', 'Ngân sách'], ['debts', 'Vay nợ'], ['recurring', 'Khoản định kỳ']])
+  return `<h1>Thêm</h1><section class="tight"><h2>Theo dõi</h2><div class="tiles">${[['report', 'Báo cáo'], ['budgets', 'Ngân sách'], ['debts', 'Vay nợ'], ['recurring', 'Khoản định kỳ']].map(([a, t]) => `<button data-act="${a}">${ico(a)}<b>${t}</b></button>`).join('')}</div></section>`
     + g('Thiết lập', [['sources', 'Nguồn tiền'], ['cats', 'Nhóm thu chi'], ['settings', 'Ngày đếm hằng tháng']])
     + g('Dữ liệu', [['import', 'Nhập từ Money Lover', 'File CSV, đọc ngay trên máy'], ['backup', 'Sao lưu', bk ? 'Lần gần nhất ' + dmy(bk) : 'Chưa sao lưu lần nào'], ['restore', 'Khôi phục từ bản sao lưu'], ['csv', 'Xuất giao dịch ra CSV'], ...(meta('imports', []).length ? [['imports', 'Các lần đã nhập', 'Hoàn tác một lần nhập']] : [])]);
 }
@@ -208,7 +216,7 @@ function budgetRows(m) {
   const r = L.monthTotals(txns(), m);
   return all('budgets').map(b => ({ b, name: b.id === '*' ? 'Tổng chi' : catName(b.id), used: b.id === '*' ? r.out : r.cats.out.get(b.id) || 0 })).sort((a, b) => (b.b.id === '*') - (a.b.id === '*') || byName(a, b)).map(({ b, name, used }) => {
     const left = b.amount - used;
-    return `<button class="row" data-act="budget" data-id="${esc(b.id)}"><span class="grow"><b>${esc(name)}</b><span class="sub">${amt(used)} trên ${amt(b.amount)}</span><span class="meter ${left < 0 ? 'over' : ''}" style="display:block"><i style="width:${Math.min(100, used / b.amount * 100)}%"></i></span></span><span class="right sub">${left < 0 ? '! Vượt' : 'Còn'}<br><span class="n">${money(Math.abs(left))}</span></span></button>`;
+    return `<button class="row" data-act="budget" data-id="${esc(b.id)}"><span class="grow"><b>${esc(name)}</b><span class="sub">${amt(used)} trên ${amt(b.amount)}</span><span class="meter b ${left < 0 ? 'over' : ''}" style="display:block"><i style="width:${Math.min(100, used / b.amount * 100)}%"></i></span></span><span class="right sub ${left < 0 ? 'over' : ''}">${left < 0 ? '! Vượt' : 'Còn'}<br><span class="n">${money(Math.abs(left))}</span></span></button>`;
   }).join('');
 }
 
@@ -228,10 +236,10 @@ function catPicker(f, kind) {
 }
 const major = t => DEBT[t] ? 'debt' : t;
 function txFields(f) {
-  const m = major(f.type), names = [...new Set(L.debts(txns()).map(p => p.name))];
+  const m = major(f.type), dir = dirOf({ ...f, amount: 1 }), names = [...new Set(L.debts(txns()).map(p => p.name))];
   return `${seg('type', m, [['out', 'Chi'], ['in', 'Thu'], ['xfer', 'Chuyển'], ['debt', 'Vay nợ']])}
   ${m === 'debt' ? seg('type', f.type, Object.entries(DEBT)) : ''}
-  ${moneyIn('amount', f.amount, { big: true })}
+  <div class="card top amount ${dir > 0 ? 'plus' : dir < 0 ? 'minus' : ''}"><p class="sub">Số tiền</p>${moneyIn('amount', f.amount, { big: true })}</div>
   ${m === 'xfer' ? field('Từ nguồn', srcSelect('src', f.src, false)) + field('Đến nguồn', srcSelect('dst', f.dst, false)) : field({ in: 'Nguồn nhận tiền', borrow: 'Nguồn nhận tiền', collect: 'Nguồn nhận tiền' }[f.type] || 'Nguồn bị trừ tiền', srcSelect('src', f.src))}
   ${m === 'in' || m === 'out' ? catPicker(f, m) : ''}
   ${m === 'debt' ? field('Người vay hoặc cho vay', `<input data-f="person" list="people" autocomplete="off" value="${esc(f.person)}">`) + `<datalist id="people">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}`;
@@ -322,11 +330,11 @@ function reconView({ id, src }) {
       const c = S.counts.get(id);
       if (!c || !Number.isFinite(c.items[src])) return empty('Mốc đếm này đã bị xoá.');
       const r = L.reconcile(txns(), counts(), c, src);
-      if (r.status === 'first') return `<div class="stack"><div class="card"><p class="sub">Mốc đầu, cuối ngày ${dmy(c.date)}</p><p class="hero n">${money(r.actual)}</p></div><p class="sub">Đây là số dư khởi điểm nên chưa có gì để so. Từ mốc sau, app sẽ lấy số này cộng trừ các khoản thu chi rồi so với số bạn đếm.</p></div>`;
+      if (r.status === 'first') return `<div class="stack"><div class="card top"><p class="sub">Mốc đầu, cuối ngày ${dmy(c.date)}</p><p class="hero n">${money(r.actual)}</p></div><p class="sub">Đây là số dư khởi điểm nên chưa có gì để so. Từ mốc sau, app sẽ lấy số này cộng trừ các khoản thu chi rồi so với số bạn đếm.</p></div>`;
       const row = (n, v) => v ? `<tr><td>${n}</td><td>${amt(v, true)}</td></tr>` : '';
       const l = txns().filter(t => (t.src === src || t.dst === src) && t.date > r.base.date && t.date <= c.date).sort(newest);
-      return `<div class="stack"><div class="card"><table class="sum"><tr><td>Đếm được ${dmy(r.base.date)}</td><td>${amt(r.base.items[src])}</td></tr>${row('Thu', r.flow.in)}${row('Chi', r.flow.out)}${row('Chuyển giữa nguồn', r.flow.xfer)}${row('Vay nợ', r.flow.debt)}
-        <tr class="line"><td>Phải có</td><td>${amt(r.expected)}</td></tr><tr><td>Đếm được ${dmy(c.date)}</td><td>${amt(r.actual)}</td></tr><tr class="line res"><td>${r.diff === 0 ? 'Khớp' : r.diff > 0 ? 'Dư' : 'Thiếu'}</td><td>${amt(Math.abs(r.diff))}</td></tr></table></div>
+      return `<div class="stack"><div class="card eq"><table class="sum"><tr><td>Đếm được ${dmy(r.base.date)}</td><td>${amt(r.base.items[src])}</td></tr>${row('Thu', r.flow.in)}${row('Chi', r.flow.out)}${row('Chuyển giữa nguồn', r.flow.xfer)}${row('Vay nợ', r.flow.debt)}
+        <tr class="line"><td>Phải có</td><td>${amt(r.expected)}</td></tr><tr><td>Đếm được ${dmy(c.date)}</td><td>${amt(r.actual)}</td></tr><tr class="line res ${r.status}"><td>${r.diff === 0 ? '✓ ' : '! '}${r.diff === 0 ? 'Khớp' : r.diff > 0 ? 'Dư' : 'Thiếu'}</td><td>${amt(Math.abs(r.diff))}</td></tr></table></div>
         ${r.unknown && r.diff ? `<div class="note">Trong kỳ có ${r.unknown} khoản chưa rõ nguồn. Chúng chưa được tính vào đây và có thể là lý do bị lệch.<br><button class="link" data-act="unknown">Xem các khoản đó</button></div>` : ''}
         ${r.status === 'diff' ? `<div class="tight"><button class="btn" data-act="missing">Ghi khoản bị quên</button><button class="btn alt" data-act="adjust">Tạo khoản Chênh lệch ${money(Math.abs(r.diff))}</button><button class="btn alt" data-act="keep">Để đó</button></div>` : ''}
         ${r.status === 'kept' ? '<div class="note plain">Bạn đã chọn để đó. Kỳ sau vẫn tính tiếp từ số đã đếm.<br><button class="link" data-act="unkeep">Mở lại để xử lý</button></div>' : ''}
@@ -382,7 +390,7 @@ const srcView = id => sheet({
   title: srcName(id), live: true,
   view: () => {
     const b = L.balance(txns(), counts(), id, today()), l = txns().filter(t => t.src === id || t.dst === id).sort(newest);
-    return `<div class="stack"><div class="card"><p class="sub">${b ? `Số dư, tính từ mốc ${dmy(b.base.date)}` : 'Chưa có mốc đếm nên chưa tính được số dư'}</p><p class="hero n">${b ? money(b.amount) : 'Chưa rõ'}</p></div><div class="two"><button class="btn alt" data-act="count">Đếm tiền</button><button class="btn alt" data-act="source" data-id="${esc(id)}">Sửa nguồn</button></div><div class="card list">${l.slice(0, 200).map(t => txRow(t, true)).join('') || empty('Chưa có khoản nào.')}</div>${l.length > 200 ? '<p class="sub">Đang hiện 200 khoản mới nhất. Xem đủ ở tab Sổ.</p>' : ''}</div>`;
+    return `<div class="stack"><div class="card top"><p class="sub">${b ? `Số dư, tính từ mốc ${dmy(b.base.date)}` : 'Chưa có mốc đếm nên chưa tính được số dư'}</p><p class="hero n">${b ? money(b.amount) : 'Chưa rõ'}</p></div><div class="two"><button class="btn alt" data-act="count">Đếm tiền</button><button class="btn alt" data-act="source" data-id="${esc(id)}">Sửa nguồn</button></div><div class="card list">${l.slice(0, 200).map(t => txRow(t, true)).join('') || empty('Chưa có khoản nào.')}</div>${l.length > 200 ? '<p class="sub">Đang hiện 200 khoản mới nhất. Xem đủ ở tab Sổ.</p>' : ''}</div>`;
   },
 });
 
@@ -394,7 +402,7 @@ const reportView = () => sheet({
     const max = Math.max(1, ...d.flatMap(x => [x.in, x.out])), p = 10 ** Math.floor(Math.log10(max)), top = [1, 2, 5, 10].map(k => k * p).find(x => x >= max);
     const list = [...cur.cats[repType]].sort((a, b) => b[1] - a[1]), tot = cur[repType];
     return `<div class="stack">${monthPick(repMonth, 'repMonth')}
-      <div class="card two"><div><p class="sub"><i class="dot"></i>Thu</p><b>${tint(cur.in)}</b></div><div><p class="sub"><i class="dot out"></i>Chi</p><b>${tint(-cur.out)}</b></div><div style="grid-column:1/-1"><p class="sub">Thu trừ chi</p><b>${tint(cur.in - cur.out)}</b></div></div>
+      <div class="card total">${inOut(cur)}<div class="net"><span class="sub">Thu trừ chi</span><b>${tint(cur.in - cur.out)}</b></div></div>
       <section class="card tight"><h2>Sáu tháng</h2><p class="sub"><i class="dot"></i>Thu &nbsp; <i class="dot out"></i>Chi &nbsp; Bấm cột để xem tháng đó</p>
       <div class="chart"><div class="grid">${[1, .5, 0].map(k => `<i style="top:${(1 - k) * 100}%">${top * k ? L.compact(top * k) : 0}</i>`).join('')}</div>${ms.map((m, i) => `<button data-act="repMonth" data-m="${m}" aria-pressed="${m === repMonth}" aria-label="${L.monthName(m)}: thu ${money(d[i].in)}, chi ${money(d[i].out)}" title="Thu ${money(d[i].in)}, chi ${money(d[i].out)}"><u style="height:${d[i].in / top * 100}%"></u><u class="out" style="height:${d[i].out / top * 100}%"></u><small>${+m.slice(5)}/${m.slice(2, 4)}</small></button>`).join('')}</div>
       <details><summary>Xem dạng bảng</summary><table class="data"><tr><th>Tháng</th><th>Thu</th><th>Chi</th></tr>${ms.map((m, i) => `<tr><td>${m.slice(5)}/${m.slice(0, 4)}</td><td>${tint(d[i].in)}</td><td>${tint(-d[i].out)}</td></tr>`).join('')}</table></details></section>
