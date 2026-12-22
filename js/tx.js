@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, uid, meta, setMeta } from './db.js';
-import { $, esc, dmy, today, dirOf, DEBT, U, sheets, txns, counts, srcs, srcName, catName, cats, label, lastCount, toast, save, sheet, moneyIn, field, opts, seg, srcSelect, ACT } from './core.js';
+import { $, esc, dmy, today, dirOf, DEBT, U, sheets, txns, counts, srcs, dailySrcs, srcName, catName, cats, label, lastCount, toast, save, sheet, moneyIn, field, opts, seg, srcSelect, ACT } from './core.js';
 import { book } from './book.js';
 
 export async function newCat(kind, set) {
@@ -41,7 +41,7 @@ export const clean = f => ({ type: f.type, amount: f.amount, src: f.src === '?' 
 export function txForm(pre = {}) {
   const old = pre.id && S.txns.get(pre.id);
   if (!srcs().length && !old) return toast('Thêm nguồn tiền trước khi ghi khoản mới', 'Thêm', () => ACT.source({}));
-  const last = meta('lastSrc'), def = S.sources.has(last) && !S.sources.get(last).hidden ? last : srcs().length === 1 ? srcs()[0].id : '';
+  const last = meta('lastSrc'), use = dailySrcs(), def = use.some(s => s.id === last) ? last : use.length === 1 ? use[0].id : '';
   const f = { type: 'out', date: today(), src: def, dst: '', cat: '', note: '', person: '', excl: false, amount: null, ...pre };
   if (old) f.src = old.src || '?';
   const s = sheet({

@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, uid, meta } from './db.js';
-import { $, esc, money, dmy, today, amt, U, txns, counts, srcs, srcName, cats, newest, toast, save, sheet, moneyIn, field, empty, txRow, PAGES, ACT, render, plain, listSheet } from './core.js';
+import { $, esc, money, dmy, today, amt, U, txns, counts, srcs, isSaving, srcName, cats, newest, toast, save, sheet, moneyIn, field, empty, txRow, PAGES, ACT, render, plain, listSheet } from './core.js';
 import { txForm } from './tx.js';
 
 export const openDiffs = () => counts().flatMap(c => Object.keys(c.items).filter(s => S.sources.has(s)).map(s => ({ c, s, r: L.reconcile(txns(), counts(), c, s) }))).filter(x => x.r.status === 'diff').sort((a, b) => a.c.date < b.c.date ? 1 : -1);
@@ -23,7 +23,7 @@ export function countForm(date) {
     const d = v - e.expected;
     return `Theo sổ ${amt(e.expected)} · ${d === 0 ? '<span class="tag ok">✓ khớp</span>' : `<span class="tag diff">! ${d > 0 ? 'dư' : 'thiếu'} ${amt(Math.abs(d))}</span>`}`;
   };
-  const list = () => srcs(true).filter(s => !s.hidden || f['v:' + s.id] != null);
+  const list = () => srcs(true).filter(s => (!s.hidden && !isSaving(s)) || f['v:' + s.id] != null);
   const rows = () => `${list().map(s => `<div class="f"><span>${esc(s.name)}</span>${moneyIn('v:' + s.id, f['v:' + s.id], { signed: true, name: 'Số thực tế của ' + s.name })}<div class="sub" data-line="${esc(s.id)}">${line(s)}</div></div>`).join('')}
       ${counts().some(c => c.date === f.date) ? '<button class="btn bad" data-act="del">Xoá mốc đếm này</button>' : ''}`;
   sheet({
