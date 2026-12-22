@@ -126,3 +126,17 @@ nav button{white-space:nowrap}
 .tight>.link{justify-self:center}
 .list>.row:has(>.badge){gap:10px}
 @media(max-width:350px){nav button{font-size:11px}nav{padding-left:2px;padding-right:2px}}
+/* ngân sách theo kỳ */
+.blk{display:block}.tip{margin-top:5px}.bwarn,.grow .bwarn{display:inline;color:var(--warn);font-weight:700}.meter.near i{background:var(--warn)}
+.month.per b{display:grid;place-items:center;text-align:center;font-size:16px;line-height:1.25;padding:4px 0}
+.units button{font-size:clamp(13px,3.8vw,15px);padding:0 2px}
+/* khoá app: khi khoá hoặc vừa rời app thì không vẽ gì ngoài màn khoá */
+html.locked body,html.cover body,html.locked dialog:not(#lock),html.cover dialog,html.cover #lock{visibility:hidden}html.locked:not(.cover) #lock{visibility:visible}
+#lock{max-width:none;max-height:none;outline:0;overflow:auto}#lock::backdrop{background:var(--bg)}
+.lockbox{min-height:100%;max-width:400px;margin:auto;padding:calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 16px);display:grid;align-content:center;justify-items:center;gap:12px}
+.lockbox.left{justify-items:stretch}.lockbox .slot{width:100%}
+.pad{display:grid;justify-items:center;gap:10px;max-width:320px;margin:auto;text-align:center}.pad h2:focus,.lockbox h2:focus{outline:0}
+.dots{display:flex;gap:14px;padding:8px 0}.dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--edge)}.dots .on{background:var(--ink);border-color:var(--ink)}
+.msg{min-height:44px;font-size:15px;font-weight:600;color:var(--warn)}
+.keys{display:grid;grid-template-columns:repeat(3,72px);gap:12px 20px}.keys button{height:72px;border-radius:50%;background:var(--card);border:1px solid var(--edge);text-align:center;font-size:27px;user-select:none;-webkit-user-select:none}.keys button.word{background:none;border-color:transparent;font-size:16px;font-weight:600}.keys button:active{background:var(--soft)}.keys button:disabled{opacity:.4}
+@media(max-height:600px){.keys{gap:8px 20px}.keys button{height:58px;border-radius:29px}.pad{gap:4px}}

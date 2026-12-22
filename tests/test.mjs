@@ -80,3 +80,73 @@ test('kỳ thời gian', () => {
   assert.equal(L.periodDays(p('2026-12-22', 'year')), 365);
   assert.equal(L.monthTotals([T('in', 5, '2026-12-31', 'a'), T('in', 7, '2027-01-01', 'a')], p('2026-12-01', 'month')).in, 5);
 });
+
+// ---------- ngân sách theo kỳ ----------
+const B = await import('../js/limits.js');
+const mFrom = m => m + '-01', lim = (b, m) => B.stepAt(b, mFrom(m))?.amount ?? null;
+test('ngân sách kiểu cũ: hằng tháng, mọi nguồn, áp dụng cho mọi tháng', () => {
+  const b = B.normBudget({ id: 'out-1', amount: 500 });
+  assert.deepEqual([b.id, b.cat, b.src, b.unit], ['out-1', 'out-1', '', 'month']);
+  for (const m of ['2020-01', '2026-12', '2031-05']) assert.equal(lim(b, m), 500);
+  const e = B.setLimit(b, '2026-12-01', 800, true);
+  assert.deepEqual(['2026-11', '2026-12', '2027-01'].map(m => lim(e, m)), [500, 800, 800]);
+  assert.equal(B.normBudget(e), e);
+});
+test('ngân sách: lặp lại, chỉ một kỳ, bỏ từ một kỳ', () => {
+  let b = { id: 'x', cat: '*', src: '', unit: 'month', steps: [] };
+  b = B.setLimit(b, '2026-10-01', 100, true); b = B.setLimit(b, '2026-12-01', 300, true);
+  assert.deepEqual(['2026-09', '2026-10', '2026-11', '2026-12', '2027-06'].map(m => lim(b, m)), [null, 100, 100, 300, 300]);
+  const all = B.setLimit(b, '2026-11-01', 200, true);
+  assert.deepEqual(['2026-10', '2026-11', '2026-12'].map(m => lim(all, m)), [100, 200, 200]);
+  const once = B.setLimit(b, '2026-11-01', 200, false);
+  assert.deepEqual(['2026-10', '2026-11', '2026-12'].map(m => lim(once, m)), [100, 200, 300]);
+  const last = B.setLimit(b, '2027-02-01', 900, false);
+  assert.deepEqual(['2027-01', '2027-02', '2027-03'].map(m => lim(last, m)), [300, 900, null]);
+  const end = B.endFrom(b, '2027-01-01');
+  assert.deepEqual(['2026-12', '2027-01', '2027-02'].map(m => lim(end, m)), [300, null, null]);
+  assert.equal(lim(B.setLimit(end, '2027-03-01', 5, true), '2027-04'), 5);
+  assert.equal(B.endFrom(b, '2026-10-01'), null);
+});
+test('ngân sách: phạm vi, mức cảnh báo, chi mỗi ngày, ước tính', () => {
+  const p = L.periodOf('2026-12-10', 'month'), b = { cat: 'a', src: 's', unit: 'month' };
+  const tx = [T('out', 10000, '2026-12-01', 's', { cat: 'a' }), T('out', 10000, '2026-12-02', 's', { cat: 'a' }), T('out', 10000, '2026-12-31', 's', { cat: 'a' }),
+    T('out', 7, '2026-12-05', 'z', { cat: 'a' }), T('out', 7, '2026-12-05', 's', { cat: 'b' }), T('out', 7, '2026-12-05', 's', { cat: 'a', excl: true }), T('in', 7, '2026-12-05', 's', { cat: 'a' }), T('out', 7, '2026-11-30', 's', { cat: 'a' })];
+  let r = B.budgetStatus(b, p, 100000, tx, '2026-12-10');
+  assert.deepEqual([r.used, r.left, r.daysLeft, r.perDay, r.level, r.estimate], [30000, 70000, 22, 3000, 'ok', null]); // mới 2 khoản đã qua
+  tx.push(T('out', 45000, '2026-12-10', 's', { cat: 'a' }));
+  r = B.budgetStatus(b, p, 100000, tx, '2026-12-10'); assert.equal(r.level, 'near'); assert.equal(r.estimate, 202000);
+  assert.equal(B.budgetStatus(b, p, 100000, tx, '2026-12-06').estimate, null);
+  assert.equal(B.budgetStatus(b, p, 74999, tx, '2026-12-10').level, 'over'); assert.equal(B.budgetStatus(b, p, 75000, tx, '2026-12-10').perDay, 0);
+  r = B.budgetStatus(b, p, 100000, tx, '2027-01-01'); assert.deepEqual([r.past, r.current, r.perDay, r.estimate], [true, false, 0, null]);
+  r = B.budgetStatus(b, p, 100000, tx, '2026-12-31'); assert.deepEqual([r.daysLeft, r.perDay, r.estimate], [1, 25000, null]);
+  assert.equal(B.budgetStatus({ cat: '*', src: '' }, p, 1e6, tx, '2026-12-10').used, 75014);
+});
+test('ngân sách khi xoá hoặc gộp nhóm', () => {
+  const wk = { id: 'w', cat: 'a', src: '', unit: 'week', steps: [{ from: '2026-12-21', amount: 5, repeat: true }] }, l = [{ id: 'a', amount: 1 }, { id: 'b', amount: 2 }, wk, { id: '*', amount: 9 }];
+  assert.deepEqual(B.catOps(l, 'a', null), [['budgets', 'del', 'a'], ['budgets', 'del', 'w']]);
+  assert.deepEqual(B.catOps(l, 'a', 'b', () => 'n'), [['budgets', 'del', 'a'], ['budgets', 'del', 'w'], ['budgets', 'put', { ...wk, id: 'n', cat: 'b' }]]);
+  assert.deepEqual(B.catOps(l, 'z', 'b', () => 'n'), []);
+});
+test('kiểm tra ngân sách trong bản sao lưu', () => {
+  const ok = { id: 'x', cat: '*', src: '', unit: 'week', steps: [{ from: '2026-12-21', amount: 5, repeat: true }] };
+  for (const b of [{ id: '*', amount: 5 }, ok, { ...ok, unit: 'custom', from: '2026-12-01', to: '2026-12-09' }, B.setLimit(B.normBudget({ id: 'a', amount: 3 }), '2026-12-01', 4, false)]) assert.equal(B.validBudget(b), true);
+  for (const b of [{ id: '*' }, { id: '*', amount: 0 }, { ...ok, steps: [] }, { ...ok, steps: {} }, { ...ok, unit: 'toString' }, { ...ok, cat: 3 }, { ...ok, unit: 'custom' }, { ...ok, steps: [{ from: '2026-02-31', amount: 5, repeat: true }] }, { ...ok, steps: [{ from: '2026-12-01', amount: 1.5, repeat: true }] }, { ...ok, steps: [null] }]) assert.equal(B.validBudget(b), false, JSON.stringify(b));
+});
+
+// ---------- khoá app ----------
+test('PIN: chỉ lưu mã băm, chờ lâu dần, không khoá ngoài', async () => {
+  const m = new Map(); globalThis.localStorage = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) };
+  const K = await import('../js/lockstore.js');
+  assert.equal(K.readLock(), null); assert.equal(await K.checkPin('000000'), true);
+  await K.setPin('135790'); assert(!m.get(K.KEY).includes('135790'));
+  const h1 = K.readLock().hash; assert.equal(await K.checkPin('135790'), true);
+  K.writeLock({ grace: 300, face: 'AAAA' }); await K.setPin('135790');
+  assert.notEqual(K.readLock().hash, h1); assert.equal(K.readLock().grace, 300); assert.equal(K.readLock().face, 'AAAA');
+  for (let i = 1; i <= 4; i++) { assert.equal(await K.checkPin('111111'), false); assert.equal(K.waitLeft(), 0); }
+  assert.equal(await K.checkPin('111111'), false); assert(K.waitLeft() > 28 && K.waitLeft() <= 30);
+  assert.equal(await K.checkPin('135790'), false); assert.equal(K.readLock().fails, 5); // đang chờ thì không tính là lần sai
+  K.writeLock({ until: Date.now() + 1e9 }); assert(K.waitLeft() <= 30); assert(K.waitLeft(Date.now() - 1e9) <= 30); // đồng hồ bị chỉnh
+  K.writeLock({ until: 0 }); assert.equal(await K.checkPin('135790'), true); assert.equal(K.readLock().fails, 0);
+  assert.deepEqual([4, 5, 6, 7, 8, 99].map(K.delayFor), [0, 30, 60, 300, 900, 900]);
+  m.set(K.KEY, '{hỏng'); assert.equal(K.readLock(), null); m.set(K.KEY, '{"v":1}'); assert.equal(K.readLock(), null);
+});

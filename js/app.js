@@ -15,6 +15,9 @@ import './recur.js';
 import './settings.js';
 import './import.js';
 import './backup.js';
+import { startLock, whenOpen } from './lock.js';
+
+startLock(); // trước mọi thứ khác: nếu có PIN thì che màn hình rồi mới đọc và vẽ dữ liệu
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act]?.(b.dataset); });
 document.addEventListener('change', e => {
@@ -37,7 +40,8 @@ try {
   await load();
   if (!S.cats.size) await commit(Object.entries(DEFAULT).flatMap(([kind, l]) => l.map((name, i) => ['cats', 'put', { id: `${kind}-${i}`, name, kind }])));
   navigator.storage?.persist?.().catch(() => {});
-  render();
+  // Không await ở đây: phần cập nhật app bên dưới phải chạy cả khi đang khoá.
+  whenOpen().then(render);
 } catch (e) {
   console.error(e);
   $('#page').innerHTML = `<div class="card"><h2>Không mở được dữ liệu trên máy</h2><p>Nếu đang dùng chế độ duyệt web riêng tư, hãy mở lại ở tab thường. Chi tiết: ${esc(e?.message)}</p></div>`;
