@@ -1,22 +1,27 @@
 import * as L from './logic.js';
 import { S, meta } from './db.js';
-import { $, esc, money, dmy, today, amt, standalone, isIOS, U, sheets, txns, counts, srcs, srcName, newest, save, empty, txRow, inOut, ICON, ico, PAGES, ACT, render } from './core.js';
+import { $, esc, money, dmy, today, amt, standalone, isIOS, U, sheets, txns, counts, srcs, totalSrcs, srcName, newest, save, empty, txRow, inOut, ico, badge, dailySrcs, PAGES, ACT, render } from './core.js';
 import { book } from './book.js';
 import { openDiffs, dueCount } from './count.js';
+import { srcIcon } from './icons.js';
 import { srcView } from './sources.js';
+import { savingSummary } from './savings.js';
 import { budgetRows } from './budget.js';
 import { dueRules } from './recur.js';
 import { backup } from './backup.js';
 
 export function home() {
   const now = today(), list = srcs(), b = new Map(list.map(s => [s.id, L.balance(txns(), counts(), s.id, now)]));
-  const total = [...b.values()].reduce((a, x) => a + (x?.amount || 0), 0), m = L.monthOf(now), r = L.monthTotals(txns(), m);
+  const total = totalSrcs().reduce((a, s) => a + ((b.get(s.id) || L.balance(txns(), counts(), s.id, now))?.amount || 0), 0), m = L.monthOf(now), r = L.monthTotals(txns(), m);
   const due = dueCount(), diffs = openDiffs(), rules = dueRules(), bk = meta('backup'), n = S.txns.size;
   const out = [], todo = [];
   const job = (icon, title, sub, act, attrs = '', warn = '') => todo.push(`<button class="row job ${warn}" data-act="${act}" ${attrs}><i class="badge">${warn ? '!' : ico(icon)}</i><span class="grow"><b>${title}</b><span class="sub">${sub}</span></span><span class="chev"></span></button>`);
   if (isIOS && !standalone) out.push(`<div class="note"><b>Thêm vào màn hình chính trước khi nhập dữ liệu.</b><br>Bấm nút Chia sẻ của Safari, chọn "Thêm vào MH chính", rồi mở app từ biểu tượng mới. Safari và app ngoài màn hình chính lưu dữ liệu riêng, không dùng chung.</div>`);
   if (due) job('count', `Tới hạn đếm tiền ngày ${dmy(due)}`, 'Nhập số đã đếm', 'count', `data-date="${due}"`);
   if (diffs.length) job('', `${diffs.length} chỗ lệch chưa xử lý`, diffs.slice(0, 3).map(x => `${esc(srcName(x.s))}, ${dmy(x.c.date)}: ${x.r.diff > 0 ? 'dư' : 'thiếu'} ${amt(Math.abs(x.r.diff))}`).join('<br>'), 'tab', 'data-k="count"', 'warn');
+  const sv = savingSummary();
+  if (sv?.due.length === 1) job('passbook', `${esc(sv.due[0].name)} đã đáo hạn`, `Ngày ${dmy(sv.due[0].deposit.due)}. Bấm để tất toán.`, 'srcView', `data-id="${esc(sv.due[0].id)}"`);
+  else if (sv?.due.length) job('passbook', `${sv.due.length} sổ tiết kiệm đã đáo hạn`, 'Bấm để tất toán', 'savings');
   if (rules.length) job('recurring', `${rules.length} khoản định kỳ tới hạn`, 'Xem và ghi', 'recurring');
   if (list.length && !meta('countDay')) job('count', 'Chưa chọn ngày đếm tiền hằng tháng', 'Chọn ngày đếm', 'settings');
   if (n >= 20 && (!bk || L.addDays(bk, 30) < now)) job('save', bk ? `Lần sao lưu gần nhất: ${dmy(bk)}` : 'Chưa sao lưu lần nào', 'Dữ liệu chỉ nằm trên máy này, xoá app là mất. Bấm để sao lưu.', 'backup');
@@ -25,7 +30,7 @@ export function home() {
   else out.push(jobs);
   if (!list.length) out.push(`<div><h1>Sổ Thu Chi</h1><p class="sub">Dữ liệu chỉ lưu trên máy này.</p></div><div class="card stack"><div><h2>1. Thêm nguồn tiền</h2><p class="sub">Tiền mặt, ngân hàng, ví điện tử, kèm số dư đang có.</p></div><button class="btn" data-act="source">Thêm nguồn tiền</button><div><h2>2. Chuyển dữ liệu từ Money Lover</h2><p class="sub">Chọn file CSV đã xuất. File được đọc ngay trên máy.</p></div><button class="btn alt" data-act="import">Nhập file CSV</button></div>`);
   else {
-    out.push(`<section class="tight"><div class="head"><h2>Nguồn tiền</h2><button class="link" data-act="source">Thêm nguồn</button></div><div class="card list">${list.map(s => { const x = b.get(s.id); return `<button class="row" data-act="srcView" data-id="${esc(s.id)}"><i class="badge">${ico(ICON[s.kind] ? s.kind : 'other')}</i><span class="grow"><b>${esc(s.name)}</b><span class="sub">${x ? 'Mốc đếm ' + dmy(x.base.date) : 'Chưa có mốc đếm'}</span></span><span class="n chev">${x ? money(x.amount) : 'Chưa rõ'}</span></button>`; }).join('')}</div></section>`);
+    out.push(`<section class="tight"><div class="head"><h2>Nguồn tiền</h2><button class="link" data-act="source">Thêm nguồn</button></div><div class="card list">${dailySrcs().map(s => { const x = b.get(s.id); return `<button class="row" data-act="srcView" data-id="${esc(s.id)}">${badge(srcIcon(s))}<span class="grow"><b>${esc(s.name)}</b><span class="sub">${x ? 'Mốc đếm ' + dmy(x.base.date) : 'Chưa có mốc đếm'}${s.noTotal ? ' · không tính vào tổng' : ''}</span></span><span class="n chev">${x ? money(x.amount) : 'Chưa rõ'}</span></button>`; }).join('')}${sv ? `<button class="row" data-act="savings">${badge('piggy')}<span class="grow"><b>Tiết kiệm</b><span class="sub">${[sv.goals && `${sv.goals} mục tiêu`, sv.deposits && `${sv.deposits} sổ có lãi`, sv.out && 'có khoản không tính vào tổng', sv.lost && 'có khoản mất mốc đầu'].filter(Boolean).join(' · ')}</span></span><span class="n chev">${money(sv.amount)}</span></button>` : ''}</div></section>`);
   }
   if (n || list.length) {
     if (!list.length) out.push(`<section class="card top">${monthBox}</section>`);

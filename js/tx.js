@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, all, uid, meta, setMeta } from './db.js';
-import { $, esc, money, dmy, today, dirOf, DEBT, U, sheets, txns, counts, srcs, srcName, catName, cats, label, lastCount, toast, save, sheet, moneyIn, calcKey, field, opts, seg, srcSelect, ACT } from './core.js';
+import { $, esc, money, dmy, today, dirOf, DEBT, U, sheets, txns, counts, srcs, dailySrcs, srcName, catName, cats, label, lastCount, toast, save, sheet, moneyIn, calcKey, field, opts, seg, srcSelect, ACT } from './core.js';
 import { book } from './book.js';
 
 export async function newCat(kind, set) {
@@ -73,7 +73,7 @@ function relink(old, t) {
 export function txForm(pre = {}, rule) {
   const old = pre.id && S.txns.get(pre.id);
   if (!srcs().length && !old) return toast('Thêm nguồn tiền trước khi ghi khoản mới', 'Thêm', () => ACT.source({}));
-  const last = meta('lastSrc'), def = S.sources.has(last) && !S.sources.get(last).hidden ? last : srcs().length === 1 ? srcs()[0].id : '';
+  const last = meta('lastSrc'), use = dailySrcs(), def = use.some(s => s.id === last) ? last : use.length === 1 ? use[0].id : '';
   const f = { type: 'out', date: today(), src: def, dst: '', cat: '', note: '', person: '', excl: false, amount: null, ...pre };
   if (old) f.src = old.src || '?';
   const was = JSON.stringify(f);

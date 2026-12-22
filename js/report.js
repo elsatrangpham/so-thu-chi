@@ -1,5 +1,5 @@
 import * as L from './logic.js';
-import { esc, money, dmy, today, tint, txns, counts, srcs, srcName, catName, sheet, field, opts, empty, inOut, toast, ACT, listSheet } from './core.js';
+import { esc, money, dmy, today, tint, txns, counts, srcs, totalSrcs, whyBalance, srcName, catName, sheet, field, opts, empty, inOut, toast, ACT, listSheet } from './core.js';
 
 const UNITS = [['day', 'Theo ngày'], ['week', 'Theo tuần'], ['month', 'Theo tháng'], ['quarter', 'Theo quý'], ['year', 'Theo năm'], ['all', 'Tất cả'], ['custom', 'Tự chọn']];
 const NOUN = { day: 'ngày', week: 'tuần', month: 'tháng', quarter: 'quý', year: 'năm', custom: 'kỳ' };
@@ -33,16 +33,15 @@ function picker(f, first) {
   return `<div class="month rep-pick">${step(-1, 'Kỳ trước')}${mid}${step(1, 'Kỳ sau')}</div>`;
 }
 function balances(f) {
-  const now = today(), p = f.p, list = f.src ? srcs(true).filter(s => s.id === f.src) : srcs();
-  if (!list.length || f.src === '?') return '';
+  const now = today(), p = f.p, ids = f.src ? srcs(true).filter(s => s.id === f.src).map(s => s.id) : totalSrcs().map(s => s.id);
+  if (!ids.length || f.src === '?') return '';
   if (p.from > now) return '<p class="sub rep-bal">Kỳ này chưa tới nên chưa có số dư.</p>';
-  const starts = list.map(s => [s, L.firstCount(counts(), s.id)]), none = starts.filter(x => !x[1]).map(x => x[0]);
-  if (none.length) return `<p class="sub rep-bal">Chưa tính được số dư đầu kỳ và cuối kỳ, vì ${none.map(s => esc(s.name)).join(', ')} chưa có mốc đếm. Đếm tiền một lần thì số dư tính được từ ngày đó.</p>`;
-  const at = d => list.reduce((a, s) => { const v = a === null ? null : L.balanceAt(txns(), counts(), s.id, d); return v === null ? null : a + v; }, 0);
-  const all = p.unit === 'all', end = p.to > now ? now : p.to, before = all ? null : L.addDays(p.from, -1), a = all ? null : at(before), b = at(end), since = starts.map(x => x[1]).sort().at(-1);
-  const box = (name, day, v) => `<div><p class="sub">${name}</p><b class="n">${v === null ? 'Chưa rõ' : money(v)}</b><p class="sub">hết ngày ${dmy(day)}</p></div>`;
+  const all = p.unit === 'all', end = p.to > now ? now : p.to, before = all ? null : L.addDays(p.from, -1);
+  const on = L.balancesOn(txns(), counts(), ids, all ? [end] : [before, end]), a = all ? null : on.get(before), b = on.get(end), why = whyBalance(ids, before || end);
+  if (a == null && b == null) return `<p class="sub rep-bal">${why}</p>`;
+  const box = (name, day, v) => `<div><p class="sub">${name}</p><b class="n">${v == null ? 'Chưa rõ' : money(v)}</b><p class="sub">hết ngày ${dmy(day)}</p></div>`;
   return `<div class="io rep-bal">${all ? '' : box('Số dư đầu kỳ', before, a)}${box(end < p.to ? 'Số dư hôm nay' : 'Số dư cuối kỳ', end, b)}</div>
-    ${!all && a === null ? `<p class="sub">Số dư chỉ tính được từ hết ngày ${dmy(since)}, ${f.src ? 'mốc đếm đầu tiên của nguồn này' : 'khi mọi nguồn đều đã có mốc đếm'}.</p>` : ''}`;
+${why ? `<p class="sub">${why}</p>` : ''}`;
 }
 function chart(f, list, range) {
   const p = f.p, free = p.unit === 'all' || p.unit === 'custom';

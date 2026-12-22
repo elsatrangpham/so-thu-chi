@@ -241,3 +241,32 @@ test('PIN: chỉ lưu mã băm, chờ lâu dần, không khoá ngoài', async ()
   assert.deepEqual([4, 5, 6, 7, 8, 99].map(K.delayFor), [0, 30, 60, 300, 900, 900]);
   m.set(K.KEY, '{hỏng'); assert.equal(K.readLock(), null); m.set(K.KEY, '{"v":1}'); assert.equal(K.readLock(), null);
 });
+test('tiết kiệm: lãi suất, lãi dự kiến, tiến độ', async () => {
+  const V = await import('../js/savings-logic.js');
+  assert.deepEqual(['5,5', '5.5', '5', ' 12,25 % ', '0', '-1', 'abc', '5,5,5', ''].map(V.parseRate), [5.5, 5.5, 5, 12.25, null, null, null, null, null]);
+  assert.equal(V.interest(100000000, 5.5, '2026-01-01', '2027-01-01'), 5500000);
+  assert.equal(V.interest(100000000, 5.5, '2026-01-01', '2026-07-01'), 2727397); assert.equal(V.interest(100, 5, '2026-01-02', '2026-01-01'), 0);
+  assert.equal(V.daysBetween('2028-02-01', '2028-03-01'), 29);
+  const d = { principal: 1000000, rate: 6, open: '2026-01-01', due: '2026-04-11' };
+  assert.deepEqual((({ days, gone, left, matured, pct }) => [days, gone, left, matured, pct])(V.depositInfo(d, '2026-02-20')), [100, 50, 50, false, 50]);
+  const e = V.depositInfo(d, '2026-04-21'); assert.equal(e.matured, true); assert.equal(e.left, 0); assert.equal(e.over, 10); assert.equal(V.depositInfo(d, '2026-04-11').matured, true);
+  const g = V.goalInfo([T('xfer', 300, '2026-01-02', 'a', { dst: 'g' }), T('xfer', 50, '2026-01-03', 'g', { dst: 'a' }), T('xfer', 9, '2026-01-01', 'a', { dst: 'g' })], [{ date: '2026-01-01', items: { g: 100 } }], 'g', 1000, '2026-01-05');
+  assert.deepEqual([g.saved, g.in, g.out, g.left, g.pct], [350, 300, 50, 650, 35]);
+  assert.equal(V.goalInfo([], [], 'g', 1000, '2026-01-05').saved, null);
+});
+test('tiết kiệm: sửa mốc đếm gộp một lần ghi, kiểm tra bản sao lưu', async () => {
+  const V = await import('../js/savings-logic.js'); let n = 0;
+  const cs = [{ id: 'c1', date: '2026-01-01', items: { a: 10, d: 0 }, kept: { d: 1, a: 2 } }, { id: 'c2', date: '2026-01-02', items: { d: 5 } }], E = V.countEdits(cs, () => 'n' + ++n);
+  E.bump('2026-01-01', 'a', -4); E.drop('d'); E.set('2025-12-31', 'x', 7);
+  assert.deepEqual(E.ops(), [['counts', 'put', { id: 'c1', date: '2026-01-01', items: { a: 6 }, kept: { a: 2 } }], ['counts', 'del', 'c2'], ['counts', 'put', { id: 'n1', date: '2025-12-31', items: { x: 7 } }]]);
+  assert.equal(cs[0].items.a, 10);
+  const base = { date: '2026-01-01', amount: 0 };
+  assert.equal(V.validSaving({ kind: 'bank' }), true); assert.equal(V.validSaving({ kind: 'goal' }), false); assert.equal(V.validSaving({ kind: 'goal', goal: { target: 5, base } }), true);
+  assert.equal(V.validSaving({ kind: 'deposit', deposit: { principal: 5, rate: 5.5, open: '2026-01-01', due: '2026-02-01', base } }), true); assert.equal(V.validSaving({ kind: 'deposit', deposit: { principal: 5, rate: 5.5, open: '2026-01-01', due: '2025-02-01', base } }), false);
+});
+test('đoán biểu tượng theo tên', async () => {
+  const I = await import('../js/icons.js');
+  for (const [n, k] of Object.entries({ 'Ăn uống': 'food', 'Cà phê': 'coffee', 'Di chuyển': 'moto', 'Hoá đơn': 'bill', 'Hoá đơn điện thoại': 'call', 'Hoá đơn điện': 'bolt', 'Hoá đơn nước': 'water', 'Hoá đơn gas': 'fire', 'Hoá đơn internet': 'wifi', 'Hoá đơn & Tiện ích': 'bill', 'Mua sắm': 'bag', 'Sức khoẻ': 'health', 'Giải trí': 'game', 'Gia đình': 'family', 'Giáo dục': 'study', 'Chi khác': 'dots', 'Các chi phí khác': 'dots', 'Lương': 'salary', 'Thưởng': 'star', 'Tiền lãi': 'trend', 'Thuê nhà': 'house', 'Nhà hàng': 'food', 'Vật nuôi': 'pet', 'Bảo hiểm': 'shield', 'Sửa & trang trí nhà': 'tool', 'Bảo dưỡng xe': 'tool', 'Quà tặng & Quyên góp': 'heart', 'Đồ gia dụng': 'sofa', 'Food & Beverage': 'food', 'Salary': 'salary', 'Medical Check-up': 'health', 'Đi chợ': 'market' })) assert.equal(I.guessCat(n), k, n);
+  assert.equal(I.guessSrc('Momo', 'cash'), 'ewallet'); assert.equal(I.guessSrc('Vietcombank', 'other'), 'bank'); assert.equal(I.guessSrc('Thẻ tín dụng VIB', 'bank'), 'card'); assert.equal(I.guessSrc('abc', 'xyz'), 'other'); assert.equal(I.guessSrc('Du lịch Nhật', 'goal'), 'plane'); assert.equal(I.guessSrc('abc', 'goal'), 'target');
+  assert.equal(I.catIcon({ name: 'Lương', icon: 'constructor' }), 'salary'); assert.equal(I.catIcon({ name: 'Lương', icon: 'pet' }), 'pet');
+});

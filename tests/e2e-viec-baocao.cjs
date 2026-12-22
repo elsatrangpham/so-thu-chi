@@ -31,8 +31,8 @@ await act('repType','[data-k=in]').click();await has('Lương');await act('repTy
 await act('repCol').nth(2).click();await has('01/09/2026 đến 30/09/2026');assert.equal(await act('repCol').nth(5).getAttribute('data-d'),'2026-12-01');await act('repCol').nth(5).click();
 // nguồn riêng
 await sel('src','vcb');await has('20.000.000 đ','Chuyển tiền với nguồn khác','3.000.000 đ','500.000 đ','30.000.000 đ');await full('bc-nguon');await act('repXfer').click();assert.equal(await T().locator('.row').count(),2);await T().locator('[data-act=close]').click();
-await sel('src','cu');await has('100.000 đ','chưa có mốc đếm');await sel('src','?');await has('45.000 đ');await not('Số dư');assert(!(await T().locator('select[data-f=src]').innerText()).includes('Ẩn không dùng'));
-await sel('src','tm');await sel('unit','month');await act('repStep','[data-n="-1"]').click();await act('repStep','[data-n="-1"]').click();await has('Tháng 10/2026','Chưa rõ','Số dư chỉ tính được từ hết ngày 31/10/2026','2.000.000 đ');
+await sel('src','cu');await has('100.000 đ','Chưa có số dư vì chưa đếm tiền lần nào');await sel('src','?');await has('45.000 đ');await not('Số dư');assert(!(await T().locator('select[data-f=src]').innerText()).includes('Ẩn không dùng'));
+await sel('src','tm');await sel('unit','month');await act('repStep','[data-n="-1"]').click();await act('repStep','[data-n="-1"]').click();await has('Tháng 10/2026','Chưa rõ','Số dư chỉ có từ 31/10/2026','2.000.000 đ');
 await act('repStep','[data-n="-1"]').click();await act('repStep','[data-n="-1"]').click();await has('Mới có dữ liệu của 1 tháng trước, chưa đủ 3.');await act('repStep','[data-n="-1"]').click();await has('Chưa có tháng trước nào để so sánh.');await sel('src','');
 // kỳ khác: đổi đơn vị từ tháng 7 thì giữ quanh tháng 7
 await sel('unit','quarter');await has('01/07/2026 đến 30/09/2026','Sáu quý liền nhau');await sel('unit','month');for(let i=0;i<5;i++)await act('repStep','[data-n="1"]').click();await has('01/12/2026 đến');

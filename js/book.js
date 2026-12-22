@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, meta, setMeta } from './db.js';
-import { $, esc, money, dmy, today, amt, DEBT, U, txns, counts, srcs, srcName, catName, cats, newest, label, toast, save, sheet, moneyIn, field, opts, srcSelect, empty, txRow, inOut, PAGES, ACT, render, plain } from './core.js';
+import { $, esc, money, dmy, today, amt, DEBT, U, txns, counts, srcs, totalSrcs, whyBalance, srcName, catName, cats, newest, label, toast, save, sheet, moneyIn, field, opts, srcSelect, empty, txRow, inOut, PAGES, ACT, render, plain } from './core.js';
 
 // ---------- khoảng thời gian ----------
 // Theo tháng thì dùng U.month. Kỳ khác nằm ở U.per và tự mất hiệu lực khi nơi khác đổi U.month (ví dụ sau khi nhập CSV).
@@ -99,19 +99,14 @@ function filterForm() {
 const srcOpts = v => opts([['', 'Mọi nguồn tiền'], ...srcs(true).map(s => [s.id, s.name]), ['?', 'Chưa rõ nguồn']], v);
 
 // ---------- số dư ----------
-/** Nguồn đang xem số dư: nguồn được lọc, hoặc mọi nguồn không ẩn, giống Tổng số dư ở trang chủ. */
-const balSrcs = () => U.filter ? (U.filter === '?' ? [] : [U.filter]) : srcs().map(s => s.id);
+/** Nguồn đang xem số dư: nguồn được lọc, hoặc mọi nguồn tính vào Tổng số dư. */
+const balSrcs = () => U.filter ? (U.filter === '?' ? [] : [U.filter]) : totalSrcs().map(s => s.id);
 function balances(p, days) {
   const ids = balSrcs(), now = today();
   if (!ids.length || U.find || narrow(adv())) return { on: new Map(), html: '' };
   const open = p.from <= '1000' ? '' : L.addDays(p.from, -1), live = L.inPeriod(now, p), end = live ? now : p.to;
   const on = L.balancesOn(txns(), counts(), ids, [...days, end, ...(open ? [open] : [])]);
-  const first = ids.map(id => [id, counts().reduce((a, c) => Number.isFinite(c.items[id]) && (!a || c.date < a) ? c.date : a, '')]);
-  const has = first.filter(x => x[1]).sort((a, b) => a[1] < b[1] ? -1 : 1), never = first.filter(x => !x[1]), late = has.filter(x => x[1] > (open || p.from));
-  const names = (l, f) => l.slice(0, 2).map(f).join(', ') + (l.length > 2 ? ` và ${l.length - 2} nguồn khác` : ''), name = x => esc(srcName(x[0]));
-  const why = !has.length ? 'Chưa có số dư vì chưa đếm tiền lần nào.'
-    : [late.length && (ids.length === 1 || (late.length === has.length && late.every(x => x[1] === late[0][1])) ? `Số dư chỉ có từ ${dmy(late[0][1])}, ngày đếm đầu tiên.` : `Mỗi nguồn được cộng vào số dư từ ngày đếm đầu tiên: ${names(late, x => `${name(x)} ${dmy(x[1])}`)}.`),
-      never.length && `Chưa gồm ${names(never, name)} vì chưa đếm lần nào.`].filter(Boolean).join(' ');
+  const why = whyBalance(ids, open || p.from);
   const a = open ? on.get(open) : null, z = on.get(end), cell = (n, v) => `<div><span class="sub">${n}</span> ${v == null ? '<span class="sub">chưa có</span>' : amt(v)}</div>`;
   return { on, html: `${z == null && a == null ? '' : `<div class="bal">${open ? cell('Đầu kỳ', a) : ''}${cell(live ? 'Hôm nay' : 'Cuối kỳ', z)}</div>`}${why ? `<p class="sub why">${why}</p>` : ''}` };
 }

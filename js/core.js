@@ -1,6 +1,7 @@
 // Khung chung: trạng thái, truy vấn, màn phủ, ô nhập, vẽ trang.
 import * as L from './logic.js';
 import { S, all, commit } from './db.js';
+import { GLYPH, catIcon } from './icons.js';
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -23,6 +24,21 @@ export const sheets = [];
 export const txns = () => all('txns');
 export const counts = () => all('counts');
 export const srcs = (hidden = false) => all('sources').filter(s => hidden || !s.hidden).sort((a, b) => a.order - b.order);
+/** Nguồn dùng để thu chi hằng ngày, không gồm tiết kiệm. */
+export const isSaving = s => s?.kind === 'goal' || s?.kind === 'deposit';
+/** Các nguồn cộng vào Tổng số dư, dùng chung cho Tổng quan, Sổ và Báo cáo. Tiết kiệm đã xong vẫn tính, để số dư những ngày trước khi xong không bị hụt. */
+export const totalSrcs = () => srcs(true).filter(s => !s.noTotal && (!s.hidden || isSaving(s)));
+/** Ngày bắt đầu có số dư của từng nguồn, '' nếu chưa đếm. Bỏ khoản tiết kiệm bắt đầu từ 0 đ vì chúng không làm số dư nhảy. */
+export const startsOf = ids => ids.flatMap(id => { const c = counts().filter(c => Number.isFinite(c.items[id])).sort((a, b) => a.date < b.date ? -1 : 1)[0]; return c && !c.items[id] && isSaving(S.sources.get(id)) ? [] : [[id, c?.date || '']]; });
+/** Câu giải thích số dư gộp thiếu nguồn nào, từ ngày nào. open: ngày bắt đầu cần có số. */
+export function whyBalance(ids, open) {
+  const first = startsOf(ids), has = first.filter(x => x[1]).sort((a, b) => a[1] < b[1] ? -1 : 1), never = first.filter(x => !x[1]), late = has.filter(x => x[1] > open);
+  const names = (l, f) => l.slice(0, 2).map(f).join(', ') + (l.length > 2 ? ` và ${l.length - 2} nguồn khác` : ''), name = x => esc(srcName(x[0]));
+  return !has.length ? 'Chưa có số dư vì chưa đếm tiền lần nào.'
+    : [late.length && (ids.length === 1 || (late.length === has.length && late.every(x => x[1] === late[0][1])) ? `Số dư chỉ có từ ${dmy(late[0][1])}, ngày đếm đầu tiên.` : `Mỗi nguồn được cộng vào số dư từ ngày đếm đầu tiên: ${names(late, x => `${name(x)} ${dmy(x[1])}`)}.`),
+      never.length && `Chưa gồm ${names(never, name)} vì chưa đếm lần nào.`].filter(Boolean).join(' ');
+}
+export const dailySrcs = () => srcs().filter(s => !isSaving(s));
 export const srcName = id => id ? S.sources.get(id)?.name ?? 'Nguồn đã xoá' : 'Chưa rõ nguồn';
 export const catName = id => S.cats.get(id)?.name ?? 'Chưa có nhóm';
 export const cats = kind => all('cats').filter(c => c.kind === kind).sort(byName);
@@ -46,6 +62,8 @@ export async function save(ops) {
   refresh();
   return true;
 }
+/** Các thao tác đưa dữ liệu về như trước khi chạy `ops`. Phải gọi trước khi lưu. */
+export const invert = ops => ops.map(([s, op, v]) => { const id = op === 'put' ? v.id : v, was = S[s].get(id); return was ? [s, 'put', was] : [s, 'del', id]; });
 export function refresh() { render(); sheets.forEach(s => s.live && s.draw()); }
 
 /** Mở một màn hình phủ. view(f) trả HTML, f giữ giá trị ô nhập có data-f. live: tự vẽ lại khi dữ liệu đổi. */
@@ -137,7 +155,8 @@ export const moneyIn = (k, v, { big, signed, name = 'Số tiền', calc } = {}) 
 export const field = (name, html) => `<label class="f"><span>${name}</span>${html}</label>`;
 export const opts = (list, v) => list.map(([id, n]) => `<option value="${esc(id)}" ${id === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
 export const seg = (k, v, list) => `<div class="seg" role="group">${list.map(([id, n]) => `<button type="button" data-act="set" data-k="${k}" data-v="${id}" aria-pressed="${id === v}">${n}</button>`).join('')}</div>`;
-export const srcSelect = (k, v, unknown = true) => `<select data-f="${k}">${opts([['', 'Chọn nguồn tiền'], ...srcs(true).filter(s => !s.hidden || s.id === v).map(s => [s.id, s.name]), ...(unknown ? [['?', 'Chưa rõ nguồn']] : [])], v)}</select>`;
+// Mục tiêu tiết kiệm chỉ chọn được khi chuyển tiền; sổ có lãi chỉ ra vào qua màn Tiết kiệm.
+export const srcSelect = (k, v, unknown = true) => `<select data-f="${k}">${opts([['', 'Chọn nguồn tiền'], ...srcs(true).filter(s => s.id === v || !s.hidden && s.kind !== 'deposit' && (s.kind !== 'goal' || !unknown)).map(s => [s.id, s.name]), ...(unknown ? [['?', 'Chưa rõ nguồn']] : [])], v)}</select>`;
 export const empty = s => `<div class="empty">${s}</div>`;
 export function monthPick(m, act) {
   const ds = txns().map(t => t.date).sort(), lo = L.monthOf(ds[0] || today());
@@ -147,20 +166,21 @@ export function monthPick(m, act) {
 }
 export function txRow(t, showDate) {
   const where = t.type === 'xfer' ? `${srcName(t.src)} → ${srcName(t.dst)}` : srcName(t.src);
-  return `<button class="row" data-act="tx" data-id="${esc(t.id)}"><span class="grow"><b>${esc(label(t))}</b><span class="sub">${showDate ? dmy(t.date) + ' · ' : ''}${esc(where)}${t.person && (t.type === 'in' || t.type === 'out') ? ' · với ' + esc(t.person) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.excl ? ' · không tính báo cáo' : ''}</span></span>${tint(t.amount, dirOf(t))}</button>`;
+  return `<button class="row" data-act="tx" data-id="${esc(t.id)}">${badge(t.type === 'xfer' ? 'xfer' : DEBT[t.type] ? 'debts' : catIcon(S.cats.get(t.cat)))}<span class="grow"><b>${esc(label(t))}</b><span class="sub">${showDate ? dmy(t.date) + ' · ' : ''}${esc(where)}${t.person && (t.type === 'in' || t.type === 'out') ? ' · với ' + esc(t.person) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.excl ? ' · không tính báo cáo' : ''}</span></span>${tint(t.amount, dirOf(t))}</button>`;
 }
 
 /** Khung thu chi của một tháng, dùng ở Tổng quan, Sổ và Báo cáo. */
 export const inOut = r => `<div class="io"><div><p class="sub"><i class="dot"></i>Thu</p><b>${tint(r.in)}</b></div><div><p class="sub"><i class="dot out"></i>Chi</p><b>${tint(-r.out)}</b></div></div>`;
 
 export const ICON = {
+  ...Object.fromEntries(Object.entries(GLYPH).map(([k, [, d]]) => [k, `<path d="${d}"/>`])),
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', book: '<path d="M6 4h13v16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 9h7M8 13h7"/>',
   count: '<path d="M12 4v16M7 20h10M4 8h16M4 8l-2 6h5zM20 8l-3 6h5z"/>', more: '<path d="M4 7h16M4 12h16M4 17h16"/>', plus: '<path d="M12 5v14M5 12h14"/>',
-  report: '<path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/>', budgets: '<path d="M4 16a8 8 0 1 1 16 0M12 16l4-5M4 20h16"/>', debts: '<path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>', recurring: '<path d="M5 11a7 7 0 0 1 12-4l2 2M19 4v5h-5M19 13a7 7 0 0 1-12 4l-2-2M5 20v-5h5"/>',
-  cash: '<path d="M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M6 12h.01M18 12h.01"/>', bank: '<path d="M4 9l8-5 8 5zM6 12v5M10 12v5M14 12v5M18 12v5M4 20h16"/>', ewallet: '<path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2"/>', other: '<path d="M4 7h14v12H4zM4 7l10-3v3M14 13h4"/>',
+  report: '<path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/>', budgets: '<path d="M4 16a8 8 0 1 1 16 0M12 16l4-5M4 20h16"/>', xfer: '<path d="M4 8.5h15M15 4.5l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>', debts: '<path d="M3 13h3.5l3-1.5h3a1.8 1.8 0 0 1 0 3.6H10M14 14.2l4-1.9a1.7 1.7 0 0 1 1.6 3L13 19.5l-6.5-1H3M15.5 3.5a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4"/>', recurring: '<path d="M5 11a7 7 0 0 1 12-4l2 2M19 4v5h-5M19 13a7 7 0 0 1-12 4l-2-2M5 20v-5h5"/>',
   save: '<path d="M12 4v11M8 11l4 4 4-4M5 19h14"/>',
 };
-export const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+export const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ICON.dots}</svg>`;
+export const badge = k => `<i class="badge gl">${ico(k)}</i>`;
 /** Mỗi file màn hình tự đăng ký: PAGES[tab] = hàm vẽ, ACT[tên] = xử lý data-act. */
 export const PAGES = {}, ACT = {};
 export function render() {

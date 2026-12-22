@@ -7,6 +7,7 @@ import './count.js';
 import './more.js';
 import './tx.js';
 import './sources.js';
+import './savings.js';
 import './cats.js';
 import './report.js';
 import './budget.js';
