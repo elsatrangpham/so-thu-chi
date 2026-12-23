@@ -283,9 +283,16 @@ export function adjustHint(t) {
 
 const KIN = /^(anh|chị|em|mẹ|má|ba|bố|cha|cô|chú|bác|dì|cậu|mợ|thím|ông|bà|bạn|sếp|vợ|chồng|con)$/i;
 const STOP = new Set('cho vay mượn muon nợ no trả tra tiền tien lại của từ đòi đi lấy góp hết xong nốt ứng loan lend lent borrow borrowed debt repay repayment back to from paid pay money for collect collection'.split(' '));
+const noEmoji = s => (s || '').normalize('NFC').replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]/gu, '').replace(/\s+/g, ' ').trim();
+/** Tên trong ghi chú do chính Money Lover tự ghi: "Cô Bình 💐 trả nợ" ở khoản thu nợ, "Trả cho Mèo Mun" ở khoản trả nợ. null nếu không phải mẫu đó, '' nếu là "Ai đó". */
+export function autoName(note, type) {
+  const s = noEmoji(note), m = type === 'collect' ? /^(.{1,40}?) trả nợ(?=$|[\s(,.])/i.exec(s) : type === 'repay' ? /^trả cho (.{1,40})$/i.exec(s) : null, n = m?.[1].trim();
+  if (!n || n.split(' ').every(w => STOP.has(w.toLowerCase()))) return null;
+  return /^(ai đó|someone)$/i.test(n) ? '' : n;
+}
 /** Tên người đoán từ ghi chú vay nợ: "Minh mượn", "trả nợ anh Tuấn". '' nếu không đoán được. */
 export function nameFromNote(note) {
-  const s = (note || '').normalize('NFC').split(/[·\n]/)[0].replace(/thu (nợ|no|lại|tiền|tien)(?=\s|$)/gi, ' ')
+  const s = (note || '').replace(/[\uFE0F\u200D]/g, '').normalize('NFC').split(/[·\n]/)[0].replace(/thu (nợ|no|lại|tiền|tien)(?=\s|$)/gi, ' ')
     .replace(/(tháng|lần|đợt|kỳ)\s*\d+/gi, ' ').replace(/\d[\d.,/]*\s*(triệu|nghìn|ngàn|tỷ|tr|k|đ|vnd|củ)?(?![\p{L}])/giu, ' ');
   const w = s.split(/[^\p{L}\p{M}]+/u).filter(x => x && !STOP.has(x.toLowerCase()));
   if (!w.length || w.length > 3) return '';

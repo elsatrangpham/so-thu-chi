@@ -386,3 +386,7 @@ test('file 10.000 dòng', () => {
   assert.equal(r.txns.length, 10000); assert.equal(C.suspects(r.txns, old).length, 10000); assert(Date.now() - t0 < 3000, 'chậm ' + (Date.now() - t0));
 });
 test('tên kỳ tháng', () => assert.equal(L.periodOf('2026-12-22', 'month').label, 'Tháng 12/2026'));
+test('tên trong ghi chú tự động của Money Lover', () => {
+  for (const [n, t, v] of [['Cô Bình 💐 trả nợ', 'collect', 'Cô Bình'], ['Anh Hai ❤️ trả nợ', 'collect', 'Anh Hai'], ['Hoa Lớp Trưởng (Tổ 2) 🥟 trả nợ', 'collect', 'Hoa Lớp Trưởng (Tổ 2)'], ['Lan ❤️ trả nợ tiền vở', 'collect', 'Lan'], ['Trả cho Mèo Mun 🐱', 'repay', 'Mèo Mun'],
+    ['Ai đó trả nợ', 'collect', ''], ['Trả cho ai đó', 'repay', ''], ['Mua gạo', 'lend', null], ['Tiền trả nợ', 'collect', null], ['trả nợ', 'collect', null], ['Lan trả nợ', 'lend', null]]) assert.equal(C.autoName(n, t), v, n);
+});
