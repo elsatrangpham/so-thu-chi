@@ -12,7 +12,7 @@ const home=async()=>{await close();await p.click('nav button[data-k=home]')},sav
 const open=async name=>{await sav();await T().locator(`.row:has-text("${name}")`).first().click();await w(50)};
 const over=async at=>assert(await p.evaluate(()=>[document.documentElement,...document.querySelectorAll('dialog')].every(e=>e.scrollWidth<=innerWidth)),'tràn '+at);
 await p.goto(BASE);await p.waitForSelector('text=Thêm nguồn tiền');
-async function src(name,v,d,o={}){await home();await p.evaluate(()=>import(new URL('js/core.js',document.baseURI)).then(m=>m.ACT.source({})));await F('name',name);if(o.off)await T().locator('[data-f=noTotal]').check();if(o.icon){await T().locator('[data-act=icon]').click();await shot('n-icons');await T().locator(`[data-k=${o.icon}]`).click()}await F('amount',v);await F('date',d);await save();assert.equal(await n(),0)}
+async function src(name,v,d,o={}){await home();await p.evaluate(()=>import(new URL('js/core.js',document.baseURI)).then(m=>m.ACT.source({})));await F('name',name);if(o.off)await T().locator('[data-f=noTotal]').check();if(o.icon){await T().locator('[data-act=icon]').click();await shot('n-icons');await T().locator(`[data-k=${o.icon}]`).click()}await F('amount',v);await T().locator('[data-k=when][data-v=other]').click();await F('date',d);await save();assert.equal(await n(),0)}
 await src('Tiền mặt',2000000,iso(-20));await src('Vietcombank',50000000,iso(-20));
 await src('Quỹ lớp',3000000,iso(-20),{off:true,icon:'study'});
 assert.equal((await bal()).total,52000000);assert((await p.innerText('.hero')).includes('52.000.000'));assert((await p.innerText('main')).includes('không tính vào tổng'));
@@ -26,7 +26,7 @@ assert((await T().innerText()).includes('30% mục tiêu'));
 await T().locator('[data-act=move][data-dir="-1"]').click();await F('amount',9000000);await Sel('other','Tiền mặt');await save();assert((await loi()).includes('chỉ còn 3.000.000'));await F('amount',500000);await F('date',iso(-3));await save();assert((await loi()).includes('bắt đầu theo dõi'));await F('date',iso());await save();
 x=await bal();assert.deepEqual([x.total,x['Du lịch Đà Lạt'],x['Tiền mặt']],[53000000,2500000,2500000]);await shot('n-goal',1);
 // ẩn khi còn tiền thì chặn, xoá khi còn khoản thì chặn
-await T().locator('[data-act=edit]').click();await T().locator('[data-f=hidden]').check();await save();assert((await loi()).includes('Lấy hết tiền ra'));await T().locator('[data-act=del]').click();assert((await toast()).includes('không xoá được'));
+await T().locator('[data-act=edit]').click();await T().locator('[data-f=hidden]').check();await save();assert((await loi()).includes('Lấy hết tiền ra'));assert.equal(await T().locator('[data-act=del]').count(),0);assert((await T().innerText()).includes('không xoá được'));
 // mục tiêu không nằm trong ô chọn nguồn của khoản chi, có trong khoản chuyển
 await home();await p.click('.add');assert(!(await T().locator('select[data-f=src]').innerText()).includes('Đà Lạt'));await T().locator('.seg >> text=Chuyển').click();assert((await T().locator('select[data-f=dst]').innerText()).includes('Đà Lạt'));
 // ---- sổ gửi trong quá khứ, nguồn chưa đếm lại
@@ -45,8 +45,8 @@ const rec=()=>p.evaluate(async()=>{const c=await import('./js/count.js');return 
 // tất toán ngay trong ngày, cộng vào số đếm, rồi mở lại, rồi xoá
 await open('Sổ hôm nay');await T().locator('[data-act=closeDep]').click();await save();assert((await loi()).includes('Nhập tiền lãi'));await F('interest',1000);await save();assert((await loi()).includes('Chọn xem số cuối ngày'));await T().locator('.note .seg >> text=Chưa cộng').click();await save();
 x=await bal();assert.deepEqual([x.total,x['Sổ hôm nay'],x.Vietcombank],[53001000,0,38001000]);assert.equal(await rec(),0);
-await T().locator('[data-act=reopen]').click();await w();x=await bal();assert.deepEqual([x.total,x['Sổ hôm nay'],x.Vietcombank],[53000000,8000000,30000000]);
-await T().locator('[data-act=edit]').click();await T().locator('[data-act=del]').click();await w();x=await bal();assert.deepEqual([x.total,x['Sổ hôm nay'],x.Vietcombank],[53000000,undefined,38000000]);await undo();x=await bal();assert.deepEqual([x.total,x['Sổ hôm nay'],x.Vietcombank],[53000000,8000000,30000000]);
+await T().locator('[data-act=reopen]').click();await p.click('.ask [data-ask=yes]');await w();x=await bal();assert.deepEqual([x.total,x['Sổ hôm nay'],x.Vietcombank],[53000000,8000000,30000000]);
+await T().locator('[data-act=edit]').click();await T().locator('[data-act=del]').click();await p.click('.ask [data-ask=yes]');await w();x=await bal();assert.deepEqual([x.total,x['Sổ hôm nay'],x.Vietcombank],[53000000,undefined,38000000]);await undo();x=await bal();assert.deepEqual([x.total,x['Sổ hôm nay'],x.Vietcombank],[53000000,8000000,30000000]);
 // sửa số tiền, nguồn, ngày gửi của sổ: khoản chuyển và số đếm đổi theo, hoàn tác được
 const ed=async()=>{await open('Sổ hôm nay');await T().locator('[data-act=edit]').click();await w()},hn=async()=>{const x=await bal();return [x.total,x['Sổ hôm nay'],x.Vietcombank,x['Tiền mặt']]},goc=[53000000,8000000,30000000,2500000],tk=()=>p.evaluate(async()=>{const {all}=await import('./js/db.js'),s=all('sources').find(s=>s.name==='Sổ hôm nay'),l=all('txns').filter(t=>t.dst===s.id);return [l.length,l[0]?.amount,l[0]?.date===s.deposit.open,l[0]?.src===(s.deposit.from||undefined)]});
 assert.deepEqual(await hn(),goc);await ed();assert.equal(await T().locator('[data-f=principal]').inputValue(),'8.000.000');assert((await T().innerText()).includes('38.000.000'));await F('principal',5000000);await shot('n-suaso',1);await save();
@@ -84,7 +84,7 @@ await T().locator('[data-act=cat][data-k=out]').click();const g0=await T().locat
 assert.equal(await p.evaluate(async()=>(await import('./js/db.js')).all('cats').find(s=>s.name==='Thú cưng').icon),'heart');
 // ---- sao lưu, khôi phục, bản cũ
 const before=await bal();await close();const [dl]=await Promise.all([p.waitForEvent('download'),p.click('main [data-act=backup]')]);await dl.saveAs(D+'bk.json');const bk=JSON.parse(fs.readFileSync(D+'bk.json'));
-const pick=async f=>{const [fc]=await Promise.all([p.waitForEvent('filechooser'),p.click('main [data-act=restore]')]);await fc.setFiles(f);await w(400)};
+const pick=async f=>{const [fc]=await Promise.all([p.waitForEvent('filechooser'),p.click('main [data-act=restore]')]);await fc.setFiles(f);await w(400);if(await p.locator('[data-act=swap]').count()){await p.click('[data-act=swap]');await w(400)}};
 const old={...bk,sources:[{id:'a',name:'Ví cũ',kind:'cash',hidden:false,order:1}],counts:[{id:'k',date:iso(-3),items:{a:7000}}],txns:[],recurring:[],budgets:[],cats:[{id:'out-0',name:'Ăn uống',kind:'out'}],meta:[]};fs.writeFileSync(D+'old.json',JSON.stringify(old));await pick(D+'old.json');assert((await toast()).includes('Đã khôi phục'));assert.equal((await bal()).total,7000);
 await pick(D+'bk.json');assert.deepEqual(await bal(),before);const bad=structuredClone(bk);delete bad.sources.find(s=>s.kind==='deposit').deposit;fs.writeFileSync(D+'bad.json',JSON.stringify(bad));await pick(D+'bad.json');assert((await toast()).includes('hỏng'));assert.deepEqual(await bal(),before);
 // ---- 320px, tối

@@ -2,6 +2,7 @@
 // Khoá chỉ che màn hình, không mã hoá dữ liệu.
 import { meta, replaceAll } from './db.js';
 import { $, esc, dmy, toast, sheet, field, opts, plain, ACT, U, render } from './core.js';
+import { wipeOld } from './backup.js';
 import { PIN_LEN, readLock, writeLock, clearLock, setPin, checkPin, waitLeft, passed, b64, unb64 } from './lockstore.js';
 
 const root = document.documentElement;
@@ -125,7 +126,7 @@ function drawForgot() {
   $('[data-word]', el).oninput = () => { $('[data-wipe]', el).disabled = !ok(); };
   $('[data-wipe]', el).onclick = async () => {
     if (!ok() || !confirm('Xoá toàn bộ khoản thu chi, nguồn tiền và cài đặt trên máy này? Không hoàn tác được.')) return;
-    try { await replaceAll({}); clearLock(); location.reload(); } catch (e) { console.error(e); $('.msg', el).textContent = 'Chưa xoá được: ' + (e?.message || 'lỗi bộ nhớ'); }
+    try { await wipeOld(); await replaceAll({}); clearLock(); location.reload(); } catch (e) { console.error(e); $('.msg', el).textContent = 'Chưa xoá được: ' + (e?.message || 'lỗi bộ nhớ'); }
   };
   $('h2', el).focus();
 }

@@ -1,7 +1,7 @@
 import * as L from './logic.js';
 import * as C from './csv.js';
 import { S, all, uid, meta, setMeta } from './db.js';
-import { $, esc, dmy, today, amt, tint, dirOf, DEBT, KIND, U, sheets, txns, srcs, srcName as srcName0, toast, save, invert, sheet, field, opts, empty, label, ACT, render } from './core.js';
+import { $, esc, dmy, today, amt, tint, dirOf, DEBT, KIND, U, sheets, txns, srcs, srcName as srcName0, toast, save, invert, sheet, field, opts, empty, label, ACT, render, ask } from './core.js';
 import { giveBack } from './counted.js';
 import { book } from './book.js';
 import { pickFile, readFile } from './backup.js';
@@ -209,8 +209,8 @@ export function importSheet(name, text, data = C.parseCSV(text)) {
         again();
         toast(`Đã gán nguồn cho ${n} khoản`, 'Hoàn tác', async () => { if (!busy && await save(back)) again(); });
       },
-      next: (_, me) => { const err = f.step === 2 && srcErr(); if (err) return toast(err); $('#toast')?.remove(); f.step++; f.step === 2 ? step2() : result(); me.draw(); me.el.scrollTop = 0; },
-      back: (_, me) => { f.step--; me.draw(); me.el.scrollTop = 0; },
+      next: (_, me) => { const err = f.step === 2 && srcErr(); if (err) return toast(err); $('#toast')?.remove(); f.step++; f.step === 2 ? step2() : result(); me.draw(); me.el.scrollTop = 0; where(); },
+      back: (_, me) => { f.step--; me.draw(); me.el.scrollTop = 0; where(); },
       showMore: (d, me) => { f.show[d.k] = (f.show[d.k] || PAGE) + 100; me.draw(); },
       dupAll: (d, me) => { f.dupMode = d.v ? 'skip' : 'add'; f.skip = new Set(d.v ? f.dupSeen : []); me.draw(); },
       adjAll: (d, me) => { for (const x of f.adjs) f.adj.set(f.res.txns[x.i].key, !!d.v); me.draw(); },
@@ -245,6 +245,11 @@ export function importSheet(name, text, data = C.parseCSV(text)) {
       },
     },
   });
+  const where = () => { let x = $('.bar h2 small', box.el); if (!x) { x = document.createElement('small'); $('.bar h2', box.el).append(x); } x.textContent = `Bước ${f.step} trên 3`; };
+  where();
+  // Từ bước 2 thì hỏi trước khi đóng. Bắt ở pha đi xuống vì sheet đóng luôn các màn không có nút Lưu.
+  const stop = async e => { if (f.step < 2 || (e.type === 'click' && !e.target.closest('[data-act=close]'))) return; e.preventDefault(); e.stopImmediatePropagation(); if (!busy && await ask('Dừng nhập? Các lựa chọn vừa rồi sẽ mất.', 'Dừng', 'Nhập tiếp')) box.close(); };
+  box.el.addEventListener('click', stop, true); box.el.addEventListener('cancel', stop, true);
   box.el.addEventListener('toggle', e => { const k = e.target.dataset?.d; if (k) e.target.open ? f.open.add(k) : f.open.delete(k); }, true);
 }
 export const importsView = () => sheet({
