@@ -18,7 +18,7 @@ await add('Chuyển',1000000,{src:'Vietcombank',dst:'Tiền mặt',date:iso(-3)}
 await add('Vay nợ',300000,{src:'Tiền mặt',person:'An',date:iso(-3)});
 assert((await p.innerText('.hero')).includes('26.650.000 đ'),await p.innerText('.hero'));
 // nhóm mới
-ans='Thú cưng';await p.click('.add');await T().locator('select[data-f=cat]').selectOption('+');await p.waitForTimeout(150);assert.equal(await T().locator('select[data-f=cat] option:checked').innerText(),'Thú cưng');await T().locator('[data-act=close]').click();
+ans='Thú cưng';await p.click('.add');await T().locator('select[data-f=cat]').selectOption('+');await p.waitForTimeout(150);assert.equal(await T().locator('select[data-f=cat] option:checked').innerText(),'Thú cưng');await T().locator('[data-act=close]').click();await p.click('.ask [data-ask=yes]');
 // đếm
 await p.click('nav >> text=Đối soát');await p.click('main .btn[data-act=count]');
 await T().locator('input[data-money]').nth(0).pressSequentially('2600000');await T().locator('input[data-money]').nth(1).pressSequentially('24000000');
@@ -28,7 +28,7 @@ await p.click('main [data-act=recon] >> text=Thiếu');await shot('5');
 await T().locator('text=Để đó').click();await T().locator('text=Mở lại').click();
 await T().locator('[data-act=adjust]').click();await p.waitForTimeout(150);assert((await T().innerText()).includes('Khớp'));
 await p.click('#toast button');await p.waitForTimeout(150);assert((await T().innerText()).includes('Thiếu'));
-await T().locator('[data-act=missing]').click();await T().locator('select[data-f=cat]').selectOption({label:'Cà phê'});await save();await p.waitForTimeout(150);assert((await toast()).includes('đối soát'));assert((await T().innerText()).includes('Khớp'));await T().locator('[data-act=close]').click();
+await T().locator('[data-act=missing]').click();await T().locator('select[data-f=cat]').selectOption({label:'Cà phê'});await save();await p.waitForTimeout(150);assert((await toast()).includes('đã gồm khoản này'));assert((await T().innerText()).includes('Khớp'));await T().locator('[data-act=close]').click();
 // CSV
 const mk=(i)=>{const d=new Date();d.setMonth(d.getMonth()-(i%7));d.setDate(1+(i*7)%27);return vn(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`)};
 let csv='\uFEFFSTT;Ghi chú;Số tiền;Nhóm;Ví;Đơn vị tiền tệ;Ngày;Sự kiện;Không tính vào báo cáo\n';const G=['Ăn uống','Di chuyển','Hoá đơn & Tiện ích','Mua sắm','Lương'];
@@ -43,8 +43,8 @@ await p.click('nav >> text=Thêm');await pick('main [data-act=import]',D+'ml.csv
 await p.click('main [data-act=report]');await shot('10');await T().locator('[data-act=catTx]').first().click();await p.waitForTimeout(50);await T().locator('[data-act=close]').click();await T().locator('[data-act=close]').click();
 // ngân sách, vay nợ, định kỳ, ngày đếm
 await p.click('main [data-act=budgets]');await T().locator('.btn[data-act=budget]').click();await T().locator('select[data-f=cat]').selectOption('*');await T().locator('[data-money]').fill('90000000');await save();await p.waitForTimeout(100);await T().locator('[data-act=close]').click();
-await p.click('main [data-act=debts]');await T().locator('[data-act=settle]').click();assert.equal(await T().locator('[data-f=amount]').inputValue(),'300.000');await save();await p.waitForTimeout(150);assert(!(await T().innerText()).includes('An\n'));await T().locator('[data-act=close]').click();
-await p.click('main [data-act=recurring]');await T().locator('[data-act=rule]').click();await T().locator('[data-f=amount]').fill('3000000');await T().locator('select[data-f=src]').selectOption({label:'Vietcombank'});await T().locator('select[data-f=cat]').selectOption({label:'Gia đình'});await save();await p.waitForTimeout(100);await shot('11');await T().locator('[data-act=post]').click();await p.waitForTimeout(100);assert(!(await T().locator('[data-act=post]').count()));await T().locator('[data-act=close]').click();
+await p.click('main [data-act=debts]');await T().locator('[data-act=settle]').click();assert.equal(await T().locator('[data-f=amount]').inputValue(),'300.000');await T().locator('[data-cnt] [data-v=yes]').click();await save();await p.waitForTimeout(150);assert(!(await T().innerText()).includes('An\n'));await T().locator('[data-act=close]').click();
+await p.click('main [data-act=recurring]');await T().locator('[data-act=rule]').click();await T().locator('[data-f=amount]').fill('3000000');await T().locator('select[data-f=src]').selectOption({label:'Vietcombank'});await T().locator('select[data-f=cat]').selectOption({label:'Gia đình'});await save();await p.waitForTimeout(100);await shot('11');await T().locator('[data-act=post]').click();await T().locator('[data-cnt] [data-v=yes]').click();await save();await p.waitForTimeout(100);assert(!(await T().locator('[data-act=post]').count()));await T().locator('[data-act=close]').click();
 await p.click('main [data-act=settings]');await T().locator('select').selectOption('31');await save();
 // sao lưu rồi khôi phục
 const [dl]=await Promise.all([p.waitForEvent('download').catch(()=>null),p.click('main [data-act=backup]')]);await dl.saveAs(D+'bk.json');const bk=JSON.parse(fs.readFileSync(D+'bk.json'));

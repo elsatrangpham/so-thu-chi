@@ -2,6 +2,7 @@ import * as L from './logic.js';
 import * as C from './csv.js';
 import { all, uid, meta, setMeta } from './db.js';
 import { $, esc, dmy, today, amt, tint, dirOf, DEBT, U, txns, srcs, srcName, toast, save, sheet, field, opts, empty, label, ACT, render } from './core.js';
+import { giveBack } from './counted.js';
 import { book } from './book.js';
 import { pickFile, readFile } from './backup.js';
 
@@ -188,7 +189,7 @@ export function importSheet(name, text, data = C.parseCSV(text)) {
 export const importsView = () => sheet({
   title: 'Các lần đã nhập', live: true,
   view: () => `<div class="card list">${meta('imports', []).map(b => `<div class="row"><span class="grow"><b>${esc(b.name)}</b><span class="sub">${dmy(b.date)} · ${b.n} khoản</span></span><button class="link" data-act="undoImport" data-id="${esc(b.id)}">Hoàn tác</button></div>`).join('') || empty('Chưa nhập file nào.')}</div>`,
-  acts: { undoImport: async d => { const l = txns().filter(t => t.imp === d.id); if (confirm(`Xoá ${l.length} khoản của lần nhập này, kể cả những khoản bạn đã sửa sau đó?`)) await save([...l.map(t => ['txns', 'del', t.id]), setMeta('imports', meta('imports', []).filter(b => b.id !== d.id))]); } },
+  acts: { undoImport: async d => { const l = txns().filter(t => t.imp === d.id); if (confirm(`Xoá ${l.length} khoản của lần nhập này, kể cả những khoản bạn đã sửa sau đó?`)) await save([...l.map(t => ['txns', 'del', t.id]), ...giveBack(l).ops, setMeta('imports', meta('imports', []).filter(b => b.id !== d.id))]); } },
 });
 Object.assign(ACT, {
   import: importCSV, imports: importsView,

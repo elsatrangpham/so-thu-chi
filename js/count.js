@@ -75,7 +75,7 @@ export function reconView({ id, src }) {
     },
     acts: {
       unknown: () => listSheet('Chưa rõ nguồn', () => { const c = S.counts.get(id), r = L.reconcile(txns(), counts(), c, src); return r.base ? txns().filter(t => !t.src && t.date > r.base.date && t.date <= c.date) : []; }),
-      missing: () => { const c = S.counts.get(id), r = L.reconcile(txns(), counts(), c, src); txForm({ type: r.diff > 0 ? 'in' : 'out', amount: Math.abs(r.diff), src, date: c.date }); },
+      missing: () => { const c = S.counts.get(id), r = L.reconcile(txns(), counts(), c, src); txForm({ type: r.diff > 0 ? 'in' : 'out', amount: Math.abs(r.diff), src, date: c.date, has: true }); },
       adjust: async () => {
         const c = S.counts.get(id), r = L.reconcile(txns(), counts(), c, src), type = r.diff > 0 ? 'in' : 'out';
         if (r.status !== 'diff') return;

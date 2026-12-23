@@ -1,5 +1,5 @@
 import { S, all, uid } from './db.js';
-import { $, esc, txns, catName, cats, toast, save, invert, sheet, field, opts, empty, badge, ACT } from './core.js';
+import { $, esc, txns, catName, cats, toast, save, invert, sheet, field, opts, empty, badge, ACT, at } from './core.js';
 import { catIcon, guessCat } from './icons.js';
 import { budgetOpsForCat } from './budget.js';
 import { iconField, iconLive, iconSheet } from './sources.js';
@@ -22,7 +22,7 @@ export function catForm(id, kind) {
         if (await save(ops)) { me.close(); toast(`Đã xoá nhóm ${c.name}`, 'Hoàn tác', () => save(back)); }
       },
     },
-    save: f => { const name = f.name.trim(); return !name ? 'Nhập tên nhóm' : cats(c.kind).some(x => x.id !== c.id && x.name.toLowerCase() === name.toLowerCase()) ? 'Đã có nhóm trùng tên' : save([['cats', 'put', { ...c, name, icon: f.icon }]]); },
+    save: f => { const name = f.name.trim(); return !name ? at('name', 'Nhập tên nhóm') : cats(c.kind).some(x => x.id !== c.id && x.name.toLowerCase() === name.toLowerCase()) ? at('name', 'Đã có nhóm trùng tên') : save([['cats', 'put', { ...c, name, icon: f.icon }]]); },
   });
 }
 const uses = id => ({ txns: txns().filter(t => t.cat === id), rules: all('recurring').filter(r => r.cat === id) });
@@ -37,7 +37,7 @@ export function mergeForm(id, parent) {
       ${f.to ? `<div class="note plain">${useText(u)} sẽ chuyển sang <b>${esc(catName(f.to))}</b>. Nhóm ${esc(c.name)} sẽ mất khỏi danh sách.${hasBudget ? ' Ngân sách cũng chuyển sang. Nếu nhóm nhận đã có ngân sách cùng kỳ và cùng nguồn thì giữ hạn mức của nhóm nhận.' : ''}</div>` : ''}</div>`,
     save: async f => {
       const to = S.cats.get(f.to);
-      if (!to || to.kind !== c.kind) return 'Chọn nhóm để gộp vào';
+      if (!to || to.kind !== c.kind) return at('to', 'Chọn nhóm để gộp vào');
       const now = uses(id);
       if (!confirm(`Gộp ${c.name} vào ${to.name}, chuyển ${useText(now)}?`)) return false;
       const ops = [['cats', 'del', id], ...now.txns.map(t => ['txns', 'put', { ...t, cat: to.id }]), ...now.rules.map(r => ['recurring', 'put', { ...r, cat: to.id }]), ...budgetOpsForCat(id, to.id)], back = invert(ops);

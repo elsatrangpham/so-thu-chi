@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S } from './db.js';
-import { $, esc, money, dmy, DEBT, txns, srcName, newest, toast, save, sheet, field, opts, empty, ACT } from './core.js';
+import { $, esc, money, dmy, DEBT, txns, srcName, newest, toast, save, sheet, field, opts, empty, ACT, at } from './core.js';
 import { txForm, loanOpts } from './tx.js';
 
 const SIDES = [['theyOwe', 'lend', 'collect', 'Ghi thu nợ'], ['iOwe', 'borrow', 'repay', 'Ghi trả nợ']];
@@ -53,7 +53,7 @@ function attachForm(id) {
     title: 'Gắn vào khoản gốc', f: { loan: '' }, saveLabel: 'Gắn',
     view: f => `<div class="stack"><p>${DEBT[t.type]} <b class="n">${money(t.amount)}</b> ngày ${dmy(t.date)}</p>${field('Trả cho khoản', `<select data-f="loan">${opts([['', 'Chọn khoản'], ...l], f.loan)}</select>`)}<p class="sub">Tổng còn nợ của ${esc(t.person || 'người này')} không đổi.</p></div>`,
     save: async f => {
-      if (!f.loan) return 'Chọn khoản để gắn';
+      if (!f.loan) return at('loan', 'Chọn khoản để gắn');
       if (!await save([['txns', 'put', { ...t, loan: f.loan }]])) return false;
       setTimeout(() => toast('Đã gắn', 'Hoàn tác', () => save([['txns', 'put', t]])));
     },

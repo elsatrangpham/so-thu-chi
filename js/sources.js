@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, all, uid } from './db.js';
-import { $, esc, money, dmy, today, KIND, U, txns, counts, srcs, srcName, newest, label, toast, save, sheet, moneyIn, field, opts, empty, txRow, badge, ico, isSaving, ACT, plain } from './core.js';
+import { $, esc, money, dmy, today, KIND, U, txns, counts, srcs, srcName, newest, label, toast, save, sheet, moneyIn, field, opts, empty, txRow, badge, ico, isSaving, ACT, plain, at } from './core.js';
 import { GLYPH, isIcon, srcIcon, guessSrc } from './icons.js';
 import { savingView, savingForm } from './savings.js';
 
@@ -35,11 +35,11 @@ export function sourceForm(id) {
     } },
     save: async f => {
       const name = f.name.trim();
-      if (!name) return 'Nhập tên nguồn';
-      if (sameSource(name, id)) return 'Đã có nguồn trùng tên';
+      if (!name) return at('name', 'Nhập tên nguồn');
+      if (sameSource(name, id)) return at('name', 'Đã có nguồn trùng tên');
       const s = { ...old, id: id || uid(), name, kind: f.kind, icon: f.icon || '', noTotal: !!f.noTotal, hidden: !!f.hidden, order: old?.order ?? Date.now() }, ops = [['sources', 'put', s]];
       if (!old && f.amount != null) {
-        if (!f.date || f.date > today()) return 'Ngày của số dư không hợp lệ';
+        if (!f.date || f.date > today()) return at('date', 'Ngày của số dư không hợp lệ');
         const c = counts().find(c => c.date === f.date) || { id: uid(), date: f.date, items: {} };
         ops.push(['counts', 'put', { ...c, items: { ...c.items, [s.id]: f.amount } }]);
       }

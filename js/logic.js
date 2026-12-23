@@ -322,24 +322,51 @@ export function people(txns) {
 }
 
 // ---------- máy tính trong ô số tiền ----------
-const calcChars = s => s.replace(/[*xX]/g, '×').replace(/[/:]/g, '÷').replace(/[-–]/g, '−').replace(/[^\d+−×÷]/g, '');
+const calcChars = s => s.replace(/[*xX]/g, '×').replace(/[/:]/g, '÷').replace(/[-–]/g, '−').replace(/[^\d+−×÷,]/g, '');
 export const calcLen = s => calcChars(s).length;
-export const hasOp = s => /[+−×÷]/.test(s);
-/** Dọn chữ gõ vào thành biểu thức có dấu chấm hàng nghìn. Hai dấu liền nhau thì giữ dấu sau. */
-export const calcText = s => calcChars(s).replace(/^[+−×÷]+/, '').replace(/[+−×÷]+(?=[+−×÷])/g, '')
-  .replace(/\d+/g, d => d.replace(/^0+(?=\d)/, '').slice(0, 13).replace(/\B(?=(\d{3})+$)/g, '.'));
+/** Có phép tính hay số lẻ cần tính không. Dấu trừ đứng đầu là số âm, không phải phép tính. */
+export const hasOp = s => /.[+−×÷]|,/.test(s);
+/** Dọn chữ gõ vào thành biểu thức có dấu chấm hàng nghìn. Hai dấu liền nhau thì giữ dấu sau. neg: cho số âm ở đầu. */
+export const calcText = (s, neg) => {
+  const c = calcChars(s), t = c.replace(/^[+−×÷]+/, '').replace(/[+−×÷]+(?=[+−×÷])/g, '')
+    .replace(/[\d,]+/g, d => { const [a, ...r] = d.split(','); return (a.replace(/^0+(?=\d)/, '').slice(0, 13) || '0').replace(/\B(?=(\d{3})+$)/g, '.') + (r.length ? ',' + r.join('').slice(0, 4) : ''); });
+  return (neg && c[0] === '−' ? '−' : '') + t.replace(/[+−×÷](?=.)/g, ' $& ').replace(/[+−×÷]$/, ' $&');
+};
+/** Bỏ dấu tính còn thừa ở cuối. */
+export const calcTrim = s => s.replace(/(\S)\s*[+−×÷]\s*$/, '$1');
 /** Tính biểu thức, nhân chia trước, làm tròn tới đồng. Trả { value } hoặc { error, part } (part: đang gõ dở). */
-export function calc(s) {
-  const k = s.replace(/\./g, '').match(/\d+|[+−×÷]/g) || [];
+export function calc(s, neg) {
+  const x0 = s.replace(/[.\s]/g, ''), k = x0.replace(/^−/, '').match(/\d+(?:,\d*)?|[+−×÷]/g) || [], num = t => +t.replace(',', '.');
   if (!k.length || k.length % 2 === 0) return { error: 'Phép tính còn dở', part: true };
-  let sum = 0, cur = +k[0], sign = 1;
+  let sum = 0, cur = num(k[0]), sign = x0[0] === '−' ? -1 : 1;
   for (let i = 1; i < k.length; i += 2) {
-    const op = k[i], n = +k[i + 1];
+    const op = k[i], n = num(k[i + 1]);
     if (op === '×') cur *= n;
     else if (op === '÷') { if (!n) return { error: 'Không chia được cho 0' }; cur /= n; }
     else { sum += sign * cur; sign = op === '+' ? 1 : -1; cur = n; }
   }
-  const x = sum + sign * cur, value = Math.round(+x.toPrecision(15));
-  if (!(value > 0)) return { error: 'Kết quả phải lớn hơn 0' };
-  return value < 1e13 ? { value } : { error: 'Kết quả quá lớn' };
+  const x = +(sum + sign * cur).toPrecision(15), value = Math.sign(x) * Math.round(Math.abs(x)) || 0;
+  if (!neg && !(value > 0)) return { error: 'Kết quả phải lớn hơn 0' };
+  return Math.abs(value) < 1e13 ? { value } : { error: 'Kết quả quá lớn' };
+}
+/** Số dán từ nơi khác: 1,250,000.00 hay 1.250.000,00 đều đọc được. */
+export const pasteText = s => s.replace(/\d[\d.,]*/g, d => {
+  const p = d.replace(/[.,]+$/, '').split(/[.,]/), l = p.at(-1);
+  return p.length === 1 || l.length === 3 ? p.join('') : p.slice(0, -1).join('') + ',' + l;
+}).replace(/[^\d+−×÷*/:xX,\-–]/g, '');
+/** Số tiền hay ghi: gần đây nặng điểm hơn, đúng nhóm đứng trước, thiếu thì lấy thêm cùng loại. */
+export function amountHints(txns, { type, cat }, now, max = 8) {
+  const lim = [30, 90, 365].map(n => addDays(now, -n)), near = new Map(), same = new Map();
+  for (const t of txns) {
+    if ((type && t.type !== type) || !(t.amount > 0) || t.cat?.startsWith('adj-')) continue;
+    const w = t.date >= lim[0] ? 8 : t.date >= lim[1] ? 4 : t.date >= lim[2] ? 2 : 1, m = cat && t.cat === cat ? near : same;
+    m.set(t.amount, (m.get(t.amount) || 0) + w);
+  }
+  const top = m => [...m].sort((a, b) => b[1] - a[1] || b[0] - a[0]).slice(0, max).map(x => x[0]);
+  return [...new Set([...top(near), ...top(same)])].slice(0, max);
+}
+/** Người đó còn nợ bao nhiêu theo chiều thu (collect) hoặc trả (repay). skip: khoản đang sửa. */
+export function owedBy(txns, type, skip) {
+  const k = type === 'collect' ? 'theyOwe' : 'iOwe';
+  return debts(txns.filter(t => t.id !== skip)).filter(p => p[k] > 0).map(p => ({ name: p.name, left: p[k], txns: p.txns })).sort((a, b) => b.left - a.left);
 }

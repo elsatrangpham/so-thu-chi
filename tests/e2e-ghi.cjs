@@ -6,7 +6,7 @@ const iso=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFul
 const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()==='error'&&errs.push(m.text()));
 let accept=true,asked='';p.on('dialog',d=>{asked=d.message();return accept?d.accept():d.dismiss()});
 await p.goto(BASE);await p.waitForSelector('text=Thêm nguồn tiền');
-const T=()=>p.locator('dialog').last(),act=(a,x='')=>T().locator(`[data-act=${a}]${x}`),save=async()=>{await act('save').click();await p.waitForTimeout(120)},close=()=>act('close').click(),F=k=>T().locator(`[data-f=${k}]`),toast=()=>p.locator('#toast').innerText();
+const T=()=>p.locator('dialog').last(),act=(a,x='')=>T().locator(`[data-act=${a}]${x}`),save=async()=>{await act('save').click();await p.waitForTimeout(120)},close=async()=>{await act('close').click();if(await p.locator('.ask').count())await p.click('.ask [data-ask=yes]')},bad=()=>T().locator('.bad-in').innerText(),yes=async()=>{await p.click('.ask [data-ask=yes]');await p.waitForTimeout(120)},F=k=>T().locator(`[data-f=${k}]`),chi=async()=>{const d=T().locator('#more');if(!await d.evaluate(e=>e.open))await d.locator('summary').click()},toast=()=>p.locator('#toast').innerText();
 const shot=(n,full)=>full?T().evaluate(e=>{e.style.height='auto';e.style.minHeight='100%'}).then(()=>p.screenshot({path:D+n+'.png'})):p.screenshot({path:D+n+'.png'});
 const db=()=>p.evaluate(async()=>{const {S}=await import(new URL('js/db.js',document.baseURI));return Object.fromEntries(Object.entries(S).map(([k,m])=>[k,[...m.values()]]))});
 const put=ops=>p.evaluate(async o=>{const {save}=await import(new URL('js/core.js',document.baseURI));return save(o)},ops);
@@ -15,16 +15,16 @@ const small=()=>T().evaluate(d=>[...d.querySelectorAll('button,select,input:not(
 await put([['sources','put',{id:'cash',name:'Tiền mặt',kind:'cash',order:1}],['sources','put',{id:'bank',name:'Ngân hàng Mẫu',kind:'bank',order:2}],['counts','put',{id:'c0',date:iso(-200),items:{cash:20000000,bank:50000000}}]]);
 // T11 máy tính
 await p.click('.add');const A=F('amount');await A.pressSequentially('1250000');assert.equal(await A.inputValue(),'1.250.000');await A.press('Backspace');assert.equal(await A.inputValue(),'125.000');
-const op=o=>act('calc',`[data-op="${o}"]`).click();
-await op('+');assert.equal(await p.evaluate(()=>document.activeElement.dataset.f),'amount');await A.pressSequentially('25000');await op('×');await op('÷');await op('×');await A.pressSequentially('2');assert.equal(await A.inputValue(),'125.000+25.000×2');assert.equal(await T().locator('output').innerText(),'= 175.000 đ');
+const op=async o=>{if(!await p.locator('.kpad.up').count())await F('amount').click();await T().locator(`[data-n="${o}"]`).click()};
+await op('+');assert.equal(await p.evaluate(()=>document.activeElement.dataset.f),'amount');await A.pressSequentially('25000');await op('×');await op('÷');await op('×');await A.pressSequentially('2');assert.equal(await A.inputValue(),'125.000 + 25.000 × 2');assert.equal(await T().locator('output').innerText(),'= 175.000 đ');
 await wide();await shot('may-tinh');assert.deepEqual(await small(),[]);
-await T().locator('.seg >> text=Thu').first().click();assert.equal(await F('amount').inputValue(),'125.000+25.000×2');await T().locator('.seg >> text=Chi').first().click();
-await op('−');await F('src').selectOption('cash');await F('cat').selectOption('out-0');await save();assert.match(await toast(),/còn dở/);
-await F('amount').press('End');await F('amount').press('Backspace');await op('÷');await F('amount').pressSequentially('0');assert.match(await T().locator('output').innerText(),/chia được cho 0/);await save();assert.match(await toast(),/chia được cho 0/);
-await F('amount').fill('100000/3');await op('=');assert.equal(await F('amount').inputValue(),'33.333');assert.equal(await T().locator('output').innerText(),'');
+await T().locator('.seg >> text=Thu').first().click();assert.equal(await F('amount').inputValue(),'125.000 + 25.000 × 2');await T().locator('.seg >> text=Chi').first().click();
+await op('−');await F('src').selectOption('cash');await F('cat').selectOption('out-0');await save();assert.match(await bad(),/còn dở/);
+await F('amount').press('End');await F('amount').press('Backspace');await op('÷');await F('amount').pressSequentially('0');assert.match(await T().locator('output').innerText(),/chia được cho 0/);await save();assert.match(await bad(),/chia được cho 0/);
+await F('amount').fill('100000/3');await op('ok');assert.equal(await F('amount').inputValue(),'33.333');assert.equal(await T().locator('output').innerText(),'');
 await F('amount').fill('100000+20000');
 // T12 với ai; Lưu tự tính biểu thức còn chờ
-await F('person').fill('Lan <i>');await F('note').fill('Phở sáng');await F('date').fill(iso(-3));await save();
+await chi();await F('person').fill('Lan <i>');await F('note').fill('Phở sáng');await F('date').fill(iso(-3));await save();
 let d=await db();assert.equal(d.txns.length,1);assert.equal(d.txns[0].amount,120000);assert.equal(d.txns[0].person,'Lan <i>');assert.equal(d.txns[0].amountExpr,undefined);
 await p.click('nav button[data-k=book]');await p.locator('#find').pressSequentially('lan');assert.match(await p.innerText('#book'),/với Lan <i> · Phở sáng/);
 // T9 nhân bản
@@ -41,8 +41,8 @@ await act('person','[data-name="An"]').click();x=await T().innerText();assert.ma
 await act('settle','[data-loan=l1]').click();assert.equal(await F('amount').inputValue(),'5.000.000');assert.equal(await F('person').inputValue(),'An');assert.equal(await F('loan').inputValue(),'l1');await wide();
 await F('person').fill('Bình');assert.equal(await F('loan').count(),0);await F('person').fill('an');assert.equal(await F('loan').inputValue(),'l1');await F('amount').fill('1500000');await save();
 assert.match(await T().innerText(),/Đã trả\s*1.500.000 đ/);assert.equal(await total(),5000000);
-await act('attach').click();await save();assert.match(await toast(),/Chọn khoản/);await F('loan').selectOption('l2');await save();x=await T().innerText();assert(!x.includes('chưa gắn')&&!x.includes('Chưa gắn khoản nào'));assert.equal(await total(),5000000);
-await act('settle','[data-loan=l2]').click();assert.equal(await F('amount').inputValue(),'1.500.000');await F('amount').fill('1700000');await save();assert.match(await T().innerText(),/Trả dư\s*200.000 đ/);await wide();await T().evaluate(e=>e.scrollTop=0);await shot('vay-no-an');assert.deepEqual(await small(),[]);
+await act('attach').click();await save();assert.match(await bad(),/Chọn khoản/);await F('loan').selectOption('l2');await save();x=await T().innerText();assert(!x.includes('chưa gắn')&&!x.includes('Chưa gắn khoản nào'));assert.equal(await total(),5000000);
+await act('settle','[data-loan=l2]').click();assert.equal(await F('amount').inputValue(),'1.500.000');await F('amount').fill('1700000');await save();assert.match(await p.innerText('.ask'),/chỉ còn 1.500.000 đ/);await yes();assert.match(await T().innerText(),/Trả dư\s*200.000 đ/);await wide();await T().evaluate(e=>e.scrollTop=0);await shot('vay-no-an');assert.deepEqual(await small(),[]);
 await p.emulateMedia({colorScheme:'dark'});await shot('vay-no-an-toi');await p.emulateMedia({colorScheme:'light'});
 // đổi tên người ở khoản gốc: từ chối thì không đổi gì, đồng ý thì đổi cả lần trả
 accept=false;await act('tx','[data-id=l1]').click();await F('person').fill('Anh Tư');await save();assert.match(asked,/1 lần trả/);assert.equal(await p.locator('dialog').count(),3);assert.equal((await db()).txns.find(t=>t.id==='l1').person,'An');
