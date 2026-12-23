@@ -54,7 +54,7 @@ function build() {
     const k = key(e);
     if (!k || e.button) return;
     clearTimeout(hotT); hot = true;
-    if (k === 'ok') { hot = false; return; } // Xong đợi nhấc tay, để cú chạm không lọt xuống nút nằm dưới bàn phím
+    if (k === 'ok' || k === 'next') { hot = false; return; } // Xong đợi nhấc tay, để cú chạm không lọt xuống nút nằm dưới bàn phím
     press(k);
     stop();
     if (k === 'del') { const again = () => { press('del'); rep = setTimeout(again, 80); }; rep = setTimeout(again, 450); }
@@ -94,15 +94,33 @@ function press(k) {
   if (!cur?.isConnected) return hide();
   if (document.activeElement !== cur) cur.focus({ preventScroll: true });
   if (k === 'ok') return done();
+  if (k === 'next') return next();
   if (k === 'C') { cur.value = ''; return sent(cur); }
   if (k === 'del') return erase();
   put(k);
 }
-/** Xong: bỏ dấu tính thừa ở cuối, tính ra kết quả rồi đóng. Phép tính sai thì ở lại, câu lỗi đang hiện dưới ô. */
-function done() {
+/** Bỏ dấu tính thừa ở cuối. false khi phép tính sai: ở lại ô, câu lỗi đang hiện dưới ô. */
+function ready() {
   const t = L.calcTrim(cur.value);
   if (t !== cur.value) { cur.value = t; fire(cur); }
-  if (!calcError(cur)) hide();
+  return !calcError(cur);
+}
+/** Xong: tính ra kết quả rồi đóng. */
+const done = () => { if (ready()) hide(); };
+/** Ô tiền kế trong màn có bật next, bỏ qua ô đang ẩn. */
+const after = () => { const d = home(), l = d.dataset?.next === undefined ? [] : [...d.querySelectorAll('[data-money]')].filter(i => i === cur || i.offsetParent && !i.disabled); return l[l.indexOf(cur) + 1]; };
+/** Tiếp: chốt phép tính, sang ô kế, bàn phím đứng yên. */
+function next() {
+  const i = after();
+  if (!i || !ready()) return;
+  i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length);
+}
+/** Còn ô tiền phía sau thì phím Xong nhường nửa trên cho phím Tiếp. */
+function nextKey() {
+  const b = $('.next', box), on = !!after();
+  box.classList.toggle('multi', on);
+  if (on && !b) $('.done', box).insertAdjacentHTML('beforebegin', '<button type="button" tabindex="-1" class="next" data-n="next" aria-label="Tiếp, sang ô sau">Tiếp</button>');
+  if (!on) b?.remove();
 }
 /** Đóng bàn phím. Phép tính đã đủ thì thay bằng kết quả. */
 export function hide() {
@@ -132,7 +150,7 @@ function show(i) {
   const d = i.closest('dialog') || document.body, up = box.classList.contains('up') && box.parentElement === d;
   cur = i; first = i.value; turn++; born = Date.now();
   if (!up) { box.classList.remove('up'); d.append(box); }
-  hintRow();
+  hintRow(); nextKey();
   i.closest('.calc').classList.add('on');
   setOld(/\d/.test(i.value) && !L.hasOp(i.value));
   d.style.setProperty('--kph', box.offsetHeight + 'px'); d.classList.add('kp');
@@ -152,14 +170,17 @@ function settle(i) {
 }
 /** Kéo màn để khung của ô, và hàng nút chọn nhóm hay chọn người ngay dưới nếu có, nằm giữa thanh tiêu đề và bàn phím. */
 function reveal(i, d) {
-  const b = i.closest('.amount,.f') || i.closest('.calc'), chip = b.matches('.amount') && $('.chips button', b.nextElementSibling || b), low = (chip || b).getBoundingClientRect().bottom, at = i.getBoundingClientRect(), top = ($('.bar', d)?.getBoundingClientRect().bottom || 0) + 8, end = innerHeight - box.offsetHeight - 4;
-  if (low > end) d.scrollTop += Math.min(low - end, at.top - top);
-  else if (at.top < top) d.scrollTop -= top - at.top + 20;
+  const b = i.closest('.amount,.f') || i.closest('.calc'), chip = b.matches('.amount') && $('.chips button', b.nextElementSibling || b), low = (chip || b).getBoundingClientRect().bottom, at = i.getBoundingClientRect(), top = ($('.bar', d)?.getBoundingClientRect().bottom || 0) + 8, end = innerHeight - box.offsetHeight - 4 + (d === document.body ? 0 : d.getBoundingClientRect().top); // màn đang trượt vào thì tính theo màn
+  const head = d.dataset?.next === undefined ? at.top : b.getBoundingClientRect().top; // nhiều ô liền nhau thì phải thấy cả tên của ô
+  if (low > end) d.scrollTop += Math.min(low - end, head - top);
+  else if (head < top) d.scrollTop -= top - head + 20;
 }
-/** Vẽ lại form: gọi trước, trả hàm gọi sau khi vẽ. stay(tên ô): còn giữ bàn phím không. */
+/** Ô đang gõ còn nằm trong vùng nhìn thấy, giữa thanh tiêu đề và bàn phím. */
+const seen = d => { const r = cur.getBoundingClientRect(); return r.bottom > ($('.bar', d)?.getBoundingClientRect().bottom || 0) && r.top < innerHeight - box.offsetHeight; };
+/** Vẽ lại form: gọi trước, trả hàm gọi sau khi vẽ. stay(tên ô): còn giữ bàn phím không. Ô đã khuất thì đóng, vì giữ lại là màn nhảy về ô đó. */
 export function redraw(d, stay) {
   if (!cur || home() !== d) return () => {};
-  const k = cur.dataset.f, y = stay(k), was = first, v = cur.value, o = old;
+  const k = cur.dataset.f, y = stay(k) && seen(d), was = first, v = cur.value, o = old;
   if (!y) { hide(); return () => {}; }
   return () => {
     const i = $(`[data-money][data-f="${CSS.escape(k)}"]`, d);

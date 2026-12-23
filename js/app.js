@@ -18,6 +18,7 @@ import './import.js';
 import './backup.js';
 import { startLock, whenOpen } from './lock.js';
 
+document.addEventListener('touchstart', () => {}, { passive: true }); // Safari cần dòng này thì nút mới đổi màu lúc đang chạm
 startLock(); // trước mọi thứ khác: nếu có PIN thì che màn hình rồi mới đọc và vẽ dữ liệu
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act]?.(b.dataset); });
