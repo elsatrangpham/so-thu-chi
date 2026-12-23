@@ -8,6 +8,7 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
   await p.clock.setFixedTime(new Date('2026-12-23T10:00:00')); await p.goto(BASE); await p.waitForSelector('text=Thêm nguồn tiền');
   const T = () => p.locator('dialog').last(), n = () => p.locator('dialog').count(), w = (t = 100) => p.waitForTimeout(t), shot = k => p.screenshot({ path: D + k + '.png' });
   const main = () => p.innerText('main'), close = async () => { while (await n()) await T().locator('[data-act=close],[data-ask=yes]').click(); }, tab = async k => { await close(); await p.click(`nav [data-k=${k}]`); };
+  const xong = async () => { await T().locator('.kpad.up .done').click(); await w(250); };
   const title = () => T().locator('.bar h2').innerText(), dot = () => p.locator('nav [data-k=more] u').count();
   const db = () => p.evaluate(async () => { const { all, STORES } = await import('./js/db.js'); return JSON.stringify(STORES.map(all)); });
   const over = async k => assert(await p.evaluate(() => [document.documentElement, ...document.querySelectorAll('dialog')].every(e => e.scrollWidth <= innerWidth)), 'tràn ' + k);
@@ -47,13 +48,13 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
   await tab('home'); await p.click('main .job:has-text("Đếm tiền")'); assert.equal(await title(), 'Nhập số đếm'); assert.equal(await T().locator('[data-f=date]').inputValue(), '2026-11-30');
   let t = await T().innerText(); assert(!t.includes('Theo sổ')); assert.equal(t.split('để trống').length, 2); await over('đếm');
   const put = async (id, v) => { await T().locator(`[data-f="v:${id}"]`).fill(String(v)); };
-  await put('tm', 9e5); t = await T().innerText(); assert(/Theo sổ: 900.000 đ\s*✓ khớp/.test(t), t); await put('tm', 8e5); assert(/thiếu 100.000 đ/.test(await T().innerText())); await shot('dem'); await put('tm', 9e5); await put('nh', 3e7); await put('vi', 5e5);
+  await put('tm', 9e5); t = await T().innerText(); assert(/Theo sổ: 900.000 đ\s*✓ khớp/.test(t), t); await put('tm', 8e5); assert(/thiếu 100.000 đ/.test(await T().innerText())); await shot('dem'); await put('tm', 9e5); await put('nh', 3e7); await put('vi', 5e5); await xong();
   await T().locator('[data-act=save]').click(); await w(200); assert.equal(await n(), 0); assert.equal(await p.getAttribute('nav [data-k=home]', 'aria-current'), 'page'); assert((await p.innerText('#toast')).includes('Không có nguồn nào lệch')); assert.equal(await dot(), 0); assert(!(await main()).includes('Đếm tiền'));
   // đếm có lệch thì mở Đếm tiền, đóng ra lại đúng tab cũ
-  await seed(); await p.click('main .job:has-text("Đếm tiền")'); await put('tm', 8e5); await put('nh', 3e7); await put('vi', 5e5); await T().locator('[data-act=save]').click(); await w(200);
+  await seed(); await p.click('main .job:has-text("Đếm tiền")'); await put('tm', 8e5); await put('nh', 3e7); await put('vi', 5e5); await xong(); await T().locator('[data-act=save]').click(); await w(200);
   assert.equal(await n(), 1); assert.equal(await title(), 'Đếm tiền'); assert((await T().innerText()).includes('Thiếu 100.000 đ')); await T().locator('[data-act=close]').click(); assert.equal(await p.getAttribute('nav [data-k=home]', 'aria-current'), 'page');
   // một chỗ lệch: 1 chạm mở thẳng; nhiều chỗ lệch: 1 chạm mở Đếm tiền
-  assert((await main()).includes('Tiền mặt thiếu 100.000 đ')); await p.click('main .job.warn'); assert.equal(await title(), 'Tiền mặt'); assert.equal(await T().locator('[data-act=adjust]').count(), 1); await close();
+  assert((await main()).includes('Tiền mặt thiếu 100.000 đ')); await p.click('main .job.warn'); assert.equal(await title(), 'Lệch ngày 30/11'); assert((await T().innerText()).includes('Tiền mặt')); assert.equal(await T().locator('[data-act=adjust]').count(), 1); await close();
   await seed({ counts: [{ id: 'c2', date: '2026-11-30', items: { tm: 1, nh: 2, vi: 5e5 } }] }); await p.click('main .job.warn'); assert.equal(await title(), 'Đếm tiền'); assert.equal(await T().locator('.tag.diff').count(), 2);
   // lần đếm không lệch gấp lại, mở ra vẫn sửa được, và giữ nguyên khi dữ liệu đổi
   assert.equal(await T().locator('details.past').count(), 2); assert.equal(await T().locator('details[open]').count(), 0); assert((await T().innerText()).includes('31/10/2026')); await T().locator('[data-act=past]').first().click(); await T().locator('[open] [data-act=recon]').first().waitFor();

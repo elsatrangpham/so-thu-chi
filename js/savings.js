@@ -2,9 +2,9 @@
 import * as L from './logic.js';
 import * as V from './savings-logic.js';
 import { S, uid } from './db.js';
-import { $, esc, money, dmy, today, txns, counts, srcs, srcName, cats, newest, plain, toast, save, invert, sheet, moneyIn, field, opts, seg, srcSelect, empty, txRow, badge, ACT, at } from './core.js';
+import { $, esc, money, dmy, today, txns, counts, srcs, srcName, cats, newest, plain, toast, save, invert, ask, sheet, moneyIn, field, opts, seg, srcSelect, empty, txRow, badge, ACT, at, dayPick } from './core.js';
 import { srcIcon, guessSrc } from './icons.js';
-import { iconField, iconLive, iconSheet, sameSource } from './sources.js';
+import { iconField, iconLive, iconSheet, sameSource, usedBy } from './sources.js';
 
 const list = (kind, hidden = false) => srcs(true).filter(s => s.kind === kind && !!s.hidden === hidden);
 const balanceOf = id => L.balance(txns(), counts(), id, today())?.amount ?? null;
@@ -52,8 +52,8 @@ export const savingsView = () => sheet({
   view: () => {
     const g = list('goal'), d = list('deposit'), sum = savingSummary(), old = [...list('deposit', true), ...list('goal', true)];
     return `<div class="stack">${sum ? `<div class="card top"><p class="sub">Đang tiết kiệm</p><p class="hero n">${money(sum.amount)}</p>${sum.lost ? '<p class="sub">Có khoản mất số dư lúc bắt đầu nên chưa tính vào đây. Mở khoản đó để đặt lại.</p>' : ''}</div>` : ''}
-      <section class="tight"><div class="head"><h2>Không lãi</h2><button class="link" data-act="goalNew">Thêm mục tiêu</button></div><div class="card list">${g.map(goalRow).join('') || empty('Đặt số cần đạt rồi bỏ tiền vào dần.')}</div></section>
-      <section class="tight"><div class="head"><h2>Có lãi</h2><button class="link" data-act="depNew">Thêm sổ</button></div><div class="card list">${d.sort((a, b) => a.deposit.due < b.deposit.due ? -1 : 1).map(depRow).join('') || empty('Tiền gửi có lãi suất và ngày đáo hạn.')}</div></section>
+      <section class="tight"><div class="head"><h2>Mục tiêu</h2><button class="link" data-act="goalNew">Thêm mục tiêu</button></div><div class="card list">${g.map(goalRow).join('') || empty('Đặt số cần đạt rồi bỏ tiền vào dần.')}</div></section>
+      <section class="tight"><div class="head"><h2>Sổ có lãi</h2><button class="link" data-act="depNew">Thêm sổ tiết kiệm</button></div><div class="card list">${d.sort((a, b) => a.deposit.due < b.deposit.due ? -1 : 1).map(depRow).join('') || empty('Tiền gửi có lãi suất và ngày đáo hạn.')}</div></section>
       ${old.length ? `<details class="card"><summary>Đã xong (${old.length})</summary><div class="tight">${old.map(s => `<button class="row" data-act="srcView" data-id="${esc(s.id)}">${badge(srcIcon(s))}<span class="grow"><b>${esc(s.name)}</b><span class="sub">${s.deposit?.closed ? `Tất toán ${dmy(s.deposit.closed.date)}, lãi ${money(s.deposit.closed.interest)}` : 'Mục tiêu đã ẩn'}</span></span><span class="chev"></span></button>`).join('')}</div></details>` : ''}</div>`;
   },
 });
@@ -89,26 +89,26 @@ const goalView = id => sheet({
     const i = goalOf(s), g = s.goal, end = g.end && V.daysBetween(today(), g.end);
     return `<div class="stack">${i.saved == null ? lostBase : ''}<div class="card top"><p class="sub">Đã để dành${offTotal(s)}</p><p class="hero n">${i.saved == null ? 'Chưa rõ' : money(i.saved)}</p>${meter(i.pct, i.saved >= g.target)}<p class="sub">${i.saved >= g.target ? 'Đã đủ mục tiêu' : `${i.pct}% mục tiêu`}</p></div>
       <div class="two"><button class="btn" data-act="move" data-dir="1">Bỏ tiền vào</button><button class="btn alt" data-act="move" data-dir="-1">Lấy tiền ra</button></div>
-      <div class="card"><table class="sum">${row('Mục tiêu', `<span class="n">${money(g.target)}</span>`)}${row('Còn thiếu', `<span class="n">${money(i.left)}</span>`)}${g.end ? row('Ngày kết thúc', `${dmy(g.end)}<br><span class="sub">${daysLeft(end)}</span>`) : ''}${g.base.amount ? row('Có sẵn lúc đầu', `<span class="n">${money(g.base.amount)}</span>`) : ''}${row('Đã bỏ vào', `<span class="n plus">${money(i.in)}</span>`)}${row('Đã lấy ra', `<span class="n minus">${money(i.out)}</span>`)}</table></div>
+      <div class="card"><table class="sum">${row('Mục tiêu', `<span class="n">${money(g.target)}</span>`)}${row('Còn thiếu', `<span class="n">${money(i.left)}</span>`)}${g.end ? row('Ngày kết thúc', `${dmy(g.end)}<br><span class="sub">${daysLeft(end)}</span>`) : ''}${g.base.amount ? row('Có sẵn lúc đầu', `<span class="n">${money(g.base.amount)}</span>`) : ''}${row('Đã bỏ vào', `<span class="n ${i.in ? 'plus' : ''}">${money(i.in)}</span>`)}${row('Đã lấy ra', `<span class="n ${i.out ? 'minus' : ''}">${money(i.out)}</span>`)}</table></div>
       ${history(id)}<button class="btn alt" data-act="edit">Sửa mục tiêu</button></div>`;
   },
   acts: { move: d => S.sources.has(id) && moveForm(id, +d.dir), edit: () => goalForm(id), rebase },
 });
 export function goalForm(id) {
-  const old = S.sources.get(id), g0 = guess('goal');
+  const old = S.sources.get(id), g0 = guess('goal'), used = old && usedBy(id);
   sheet({
-    title: old ? 'Sửa mục tiêu' : 'Thêm mục tiêu', f: { name: old?.name || '', icon: old?.icon || '', noTotal: !!old?.noTotal, hidden: !!old?.hidden, target: old?.goal.target ?? null, end: old?.goal.end || '', start: null },
+    title: old ? 'Sửa mục tiêu' : 'Thêm mục tiêu', foot: true, f: { name: old?.name || '', icon: old?.icon || '', noTotal: !!old?.noTotal, hidden: !!old?.hidden, target: old?.goal.target ?? null, end: old?.goal.end || '', start: null },
     change: (f, k, me) => { if (k === 'name') iconLive(f, me, g0); },
     view: f => `<div class="stack">${field('Tên mục tiêu', `<input data-f="name" autocomplete="off" placeholder="Ví dụ: Du lịch, Mua xe" value="${esc(f.name)}">`)}${iconField(f, g0)}
       <div class="f"><span>Số tiền cần đạt</span>${moneyIn('target', f.target)}</div>
       ${old ? '' : `<div class="f"><span>Đã có sẵn (không bắt buộc)</span>${moneyIn('start', f.start, { name: 'Đã có sẵn' })}</div><div class="note plain">Số có sẵn được cộng thêm vào số dư. Nếu tiền đó đang nằm trong một nguồn khác của app thì để trống, tạo xong bấm Bỏ tiền vào.</div>`}
       ${dateField('Ngày kết thúc (không bắt buộc)', 'end', f.end)}${noTotalBox(f)}
-      ${old ? `<label class="check"><input type="checkbox" data-f="hidden" ${f.hidden ? 'checked' : ''}>Đã xong, ẩn mục tiêu này</label><button class="btn bad" data-act="del">Xoá mục tiêu</button>` : ''}</div>`,
+      ${old ? `<label class="check"><input type="checkbox" data-f="hidden" ${f.hidden ? 'checked' : ''}>Đã xong, ẩn mục tiêu này</label>${used ? `<p class="sub">Có ${used} dùng mục tiêu này nên không xoá được. Lấy hết tiền ra rồi ẩn đi thì lịch sử vẫn còn.</p>` : '<button class="btn bad" data-act="del">Xoá mục tiêu</button>'}` : ''}</div>`,
     acts: {
       icon: (_, me) => iconSheet(me),
       del: async (_, me) => {
-        if (txns().some(t => t.src === id || t.dst === id) || [...S.recurring.values()].some(r => r.src === id || r.dst === id)) return toast('Mục tiêu này đang có khoản chuyển nên không xoá được. Lấy hết tiền ra rồi ẩn nó.');
-        if (!confirm(`Xoá mục tiêu ${old.name}?${balanceOf(id) ? ` Số có sẵn ${money(balanceOf(id))} cũng mất khỏi số dư.` : ''}`)) return;
+        if (usedBy(id)) return;
+        if (balanceOf(id) && !await ask(`Xoá mục tiêu ${old.name}? Số có sẵn ${money(balanceOf(id))} cũng mất khỏi số dư.`, 'Xoá', 'Giữ lại')) return;
         const E = V.countEdits(counts(), uid), ops = [...wipe(E, id), ...E.ops()];
         if (await doneOps(ops, 'Đã xoá mục tiêu') !== false) me.close();
       },
@@ -133,9 +133,9 @@ function moveForm(id, dir) {
   if (!others.length) return toast('Thêm nguồn tiền trước đã', 'Thêm', () => ACT.source({}));
   const parts = f => [{ id: f.other, by: -dir * (f.amount || 0) }, { id, by: dir * (f.amount || 0) }];
   const box = sheet({
-    title: dir > 0 ? 'Bỏ tiền vào' : 'Lấy tiền ra', f: { amount: null, other: others.length === 1 ? others[0].id : '', date: today(), note: '' }, hints: () => L.amountHints(txns(), { type: 'xfer' }, today()),
+    title: dir > 0 ? 'Bỏ tiền vào' : 'Lấy tiền ra', foot: true, f: { amount: null, other: others.length === 1 ? others[0].id : '', date: today(), note: '' }, hints: () => L.amountHints(txns(), { type: 'xfer' }, today()),
     change: (f, k, me) => { if (['amount', 'other', 'date'].includes(k)) liveAsk(f, me, parts(f)); },
-    view: f => `<div class="stack"><div class="card top amount"><p class="sub">${esc(s.name)}, đang có <span class="n">${money(balanceOf(id))}</span></p>${moneyIn('amount', f.amount, { big: true })}</div>${field(dir > 0 ? 'Lấy từ nguồn' : 'Chuyển về nguồn', `<select data-f="other">${opts([['', 'Chọn nguồn tiền'], ...others.map(x => [x.id, x.name])], f.other)}</select>`)}${dateField('Ngày', 'date', f.date, `max="${today()}"`)}${askBox(f, parts(f))}${field('Ghi chú', `<input data-f="note" autocomplete="off" value="${esc(f.note)}">`)}</div>`,
+    view: f => `<div class="stack"><div class="card top amount"><p class="sub">${esc(s.name)}, đang có <span class="n">${money(balanceOf(id))}</span></p>${moneyIn('amount', f.amount, { big: true })}</div>${field(dir > 0 ? 'Lấy từ nguồn' : 'Chuyển về nguồn', `<select data-f="other">${opts([['', 'Chọn nguồn tiền'], ...others.map(x => [x.id, x.name])], f.other)}</select>`)}${dayPick('date', f.date, { max: today() })}${askBox(f, parts(f))}${field('Ghi chú', `<input data-f="note" autocomplete="off" value="${esc(f.note)}">`)}</div>`,
     save: async f => {
       if (!(f.amount > 0)) return at('amount', 'Nhập số tiền');
       if (!f.other) return at('other', 'Chọn nguồn tiền');
@@ -159,7 +159,7 @@ const depView = id => sheet({
     const s = S.sources.get(id);
     if (!s) return empty('Sổ này đã bị xoá.');
     const d = s.deposit, i = V.depositInfo(d, today()), b = balanceOf(id), n = x => `<span class="n">${money(x)}</span>`;
-    const facts = `${row('Lãi suất', V.rateText(d.rate) + '%/năm')}${row('Ngày gửi', dmy(d.open))}${row('Ngày đáo hạn', dmy(d.due))}${row('Nguồn tiền', d.from ? esc(srcName(d.from)) : 'Đã gửi từ trước')}`;
+    const facts = `${row('Lãi suất', V.rateText(d.rate) + '%/năm')}${row('Ngày gửi', dmy(d.open))}${row('Ngày đáo hạn', dmy(d.due))}${row('Lấy tiền từ', d.from ? esc(srcName(d.from)) : 'Đã gửi từ trước')}`;
     if (d.closed) return `<div class="stack"><div class="card top"><p class="sub">Đã tất toán ${dmy(d.closed.date)}</p><p class="hero n">${money(d.closed.back + d.closed.interest)}</p><p class="sub">Đã về ${esc(srcName(d.closed.to))}</p></div>${b ? `<div class="note">Sổ đã tất toán nhưng theo các khoản đã ghi vẫn còn ${n(b)}. Có thể khoản chuyển lúc tất toán đã bị sửa hoặc xoá.</div>` : ''}<div class="card"><table class="sum">${row('Tiền gốc', n(d.closed.back))}${row('Lãi thật nhận', n(d.closed.interest))}${facts}</table></div>${history(id)}<button class="btn alt" data-act="reopen">Mở lại sổ</button></div>`;
     return `<div class="stack">${b == null ? lostBase : b !== d.principal ? `<div class="note">Theo các khoản đã ghi, sổ này có ${n(b)}, khác số tiền gửi ${n(d.principal)}. Có thể khoản chuyển vào sổ đã bị sửa hoặc xoá.</div>` : ''}
       <div class="card top"><p class="sub">Tiền gửi${offTotal(s)}</p><p class="hero n">${money(d.principal)}</p>${meter(i.pct, i.matured)}<p class="sub">${i.matured ? `Đã đáo hạn ${dmy(d.due)}` : `Đã qua ${i.gone} trên ${i.days} ngày, còn ${i.left} ngày`}</p></div>
@@ -172,7 +172,7 @@ const depView = id => sheet({
     edit: () => depForm(id), rebase, closeDep: () => closeForm(id),
     reopen: async () => {
       const s = S.sources.get(id), c = s?.deposit.closed;
-      if (!c || !confirm(`Mở lại sổ ${s.name}? Khoản chuyển tiền gốc và khoản lãi lúc tất toán sẽ bị xoá.`)) return;
+      if (!c || !await ask(`Mở lại sổ ${s.name}? Khoản chuyển tiền gốc và khoản lãi lúc tất toán sẽ bị xoá.`, 'Mở lại', 'Thôi')) return;
       const E = V.countEdits(counts(), uid), miss = unbump(E, c.bumps), { closed, ...d } = s.deposit;
       await doneOps([['sources', 'put', { ...s, hidden: false, deposit: d }], ...c.tx.filter(x => S.txns.has(x)).map(x => ['txns', 'del', x]), ...E.ops()], 'Đã mở lại sổ.' + leftover(miss));
     },
@@ -180,6 +180,7 @@ const depView = id => sheet({
 });
 export function depForm(id) {
   const old = S.sources.get(id), d0 = old?.deposit, shut = !!d0?.closed, g0 = guess('deposit'), from = srcs(true).filter(s => s.kind !== 'deposit' && (!s.hidden || s.id === d0?.from));
+  const more = () => txns().filter(t => (t.src === id || t.dst === id) && t.id !== d0.tx).length;
   // Sửa sổ thì hỏi trên số đếm như lúc chưa có sổ, tức là đã trả lại phần app từng sửa vì sổ này.
   let cs = counts(), ans = '';
   if (old && !shut) {
@@ -193,9 +194,9 @@ export function depForm(id) {
     const i = V.depositInfo({ principal: p, rate: r, open: o, due: f.due }, today());
     return `<table class="sum">${row(`Tiền lãi dự kiến, ${i.days} ngày`, `<b class="n">${money(i.interest)}</b>`)}${row('Nhận khi đáo hạn', `<b class="n">${money(i.total)}</b>`)}</table><p class="sub">Ước tính, lãi trả một lần khi đáo hạn.</p>`;
   };
-  const parts = f => f.from && f.from !== '-' ? [{ id: f.from, by: -(f.principal || 0) }] : [], ask = f => ({ ...f, date: f.open });
+  const parts = f => f.from && f.from !== '-' ? [{ id: f.from, by: -(f.principal || 0) }] : [], asOf = f => ({ ...f, date: f.open });
   sheet({
-    title: old ? 'Sửa sổ có lãi' : 'Thêm sổ có lãi', f: { name: old?.name || '', icon: old?.icon || '', noTotal: !!old?.noTotal, principal: d0?.principal ?? null, rate: V.rateText(d0?.rate), open: d0?.open || today(), due: d0?.due || '', from: d0 ? d0.from || '-' : '', ...(ans && { ['c:' + d0.from]: ans }) },
+    title: old ? 'Sửa sổ có lãi' : 'Thêm sổ có lãi', foot: true, f: { name: old?.name || '', icon: old?.icon || '', noTotal: !!old?.noTotal, principal: d0?.principal ?? null, rate: V.rateText(d0?.rate), open: d0?.open || today(), due: d0?.due || '', from: d0 ? d0.from || '-' : '', ...(ans && { ['c:' + d0.from]: ans }) },
     change: (f, k, me) => {
       if (k === 'name') return iconLive(f, me, g0);
       if (k === 'term') f.due = V.dueAfter(f.open, f.term) || f.due;
@@ -204,19 +205,19 @@ export function depForm(id) {
       if (k === 'open' || k === 'due') { const t = String(V.termOf(f.open, f.due) || ''); me.el.querySelectorAll('[data-k=term]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === t)); }
       if (['principal', 'rate', 'open', 'due'].includes(k)) $('[data-est]', me.el).innerHTML = est(f);
       if (k === 'open' || k === 'from') for (const x of from) delete f['c:' + x.id]; // ngày khác hoặc nguồn khác là số đếm khác, phải trả lời lại
-      if (['principal', 'open', 'from'].includes(k)) liveAsk(ask(f), me, parts(f), cs);
+      if (['principal', 'open', 'from'].includes(k)) liveAsk(asOf(f), me, parts(f), cs);
     },
     view: f => `<div class="stack">${field('Tên sổ', `<input data-f="name" autocomplete="off" placeholder="Ví dụ: Sổ 6 tháng Vietcombank" value="${esc(f.name)}">`)}
       ${shut ? `<p class="sub">Gửi <span class="n">${money(d0.principal)}</span> ngày ${dmy(d0.open)}, ${d0.from ? 'từ ' + esc(srcName(d0.from)) : 'đã gửi từ trước'}. Muốn sửa ba mục này thì mở lại sổ trước.</p>` : `<div class="f"><span>Số tiền gửi</span>${moneyIn('principal', f.principal, { name: 'Số tiền gửi' })}</div>
-      ${field('Nguồn tiền', `<select data-f="from">${opts([['', 'Chọn nguồn tiền'], ...from.map(s => [s.id, s.name]), ['-', 'Đã gửi từ trước, không trừ nguồn nào']], f.from)}</select>`)}${dateField('Ngày gửi', 'open', f.open, `max="${today()}"`)}${askBox(ask(f), parts(f), cs)}`}
-      <div class="f"><span>Kỳ hạn, tháng</span>${seg('term', String(V.termOf(f.open, f.due) || ''), V.TERMS.map(m => [String(m), `${m}<span class="vh"> tháng</span>`]))}</div>${dateField('Ngày đáo hạn', 'due', f.due)}${field('Lãi suất, % một năm', `<input data-f="rate" inputmode="decimal" autocomplete="off" placeholder="Ví dụ: 5,5" value="${esc(f.rate)}">`)}<div class="card" data-est>${est(f)}</div>
-      ${iconField(f, g0)}${noTotalBox(f)}${old && !d0.closed ? '<button class="btn bad" data-act="del">Xoá sổ</button>' : ''}</div>`,
+      ${field('Lấy tiền từ', `<select data-f="from">${opts([['', 'Chọn nguồn tiền'], ...from.map(s => [s.id, s.name]), ['-', 'Đã gửi từ trước, không trừ nguồn nào']], f.from)}</select>`)}${dayPick('open', f.open, { name: 'Ngày gửi', max: today() })}${askBox(asOf(f), parts(f), cs)}`}
+      <div class="f"><span>Kỳ hạn</span><div class="chips terms" role="group" aria-label="Kỳ hạn">${V.TERMS.map(m => `<button type="button" data-act="set" data-k="term" data-v="${m}" aria-label="${m} tháng" aria-pressed="${V.termOf(f.open, f.due) === m}">${m} th</button>`).join('')}</div></div>${dateField('Ngày đáo hạn', 'due', f.due)}${field('Lãi suất, % một năm', `<input data-f="rate" inputmode="decimal" autocomplete="off" placeholder="Ví dụ: 5,5" value="${esc(f.rate)}">`)}<div class="card" data-est>${est(f)}</div>
+      ${iconField(f, g0)}${noTotalBox(f)}${!old || shut ? '' : more() ? `<p class="sub">Sổ này có ${more()} khoản chuyển ngoài lần gửi đầu nên không xoá được. Xoá các khoản đó trước.</p>` : '<button class="btn bad" data-act="del">Xoá sổ</button>'}</div>`,
     acts: {
       icon: (_, me) => iconSheet(me),
       del: async (_, me) => {
         const l = txns().filter(t => t.src === id || t.dst === id);
-        if (l.some(t => t.id !== d0.tx)) return toast('Sổ này có khoản chuyển khác ngoài lần gửi đầu. Xoá các khoản đó trước.');
-        if (!confirm(l.length ? `Xoá sổ ${old.name} và khoản chuyển ${money(l[0].amount)} từ ${srcName(d0.from)}?` : `Xoá sổ ${old.name}? Số tiền trong sổ sẽ mất khỏi số dư.`)) return;
+        if (more()) return;
+        if (!await ask(l.length ? `Xoá sổ ${old.name} và khoản chuyển ${money(l[0].amount)} từ ${srcName(d0.from)}?` : `Xoá sổ ${old.name}? Số tiền trong sổ sẽ mất khỏi số dư.`, 'Xoá', 'Giữ lại')) return;
         const E = V.countEdits(counts(), uid), miss = unbump(E, d0.bumps), ops = [...wipe(E, id), ...l.map(t => ['txns', 'del', t.id]), ...E.ops()];
         if (await doneOps(ops, 'Đã xoá sổ.' + leftover(miss)) !== false) me.close();
       },
@@ -232,7 +233,7 @@ export function depForm(id) {
       if (f.due <= open) return at(['due', 'open'], 'Ngày đáo hạn phải sau ngày gửi');
       if (!rate) return at('rate', 'Lãi suất phải lớn hơn 0 và dưới 100, ví dụ 5,5');
       const s = { ...old, id: id || uid(), name, kind: 'deposit', icon: f.icon, noTotal: !!f.noTotal, hidden: !!old?.hidden, order: old?.order ?? Date.now() };
-      const p = parts(f), q = ask(f), src = p[0]?.id || null;
+      const p = parts(f), q = asOf(f), src = p[0]?.id || null;
       if (old && (shut || (f.principal === d0.principal && open === d0.open && src === (d0.from || null) && (!ans || f['c:' + src] === ans)))) return await save([['sources', 'put', { ...s, deposit: { ...d0, rate, due: f.due } }]]);
       const err = countErr(q, p);
       if (err) return err;
@@ -245,7 +246,7 @@ export function depForm(id) {
       E.set(base.date, s.id, base.amount);
       const bumps = bumpAll(E, q, p), t = src && { id: uid(), t: Date.now(), note: 'Gửi tiết kiệm', ...was, type: 'xfer', amount: f.principal, src, dst: s.id, date: open, excl: false };
       s.deposit = { principal: f.principal, rate, open, due: f.due, from: src, base, tx: t?.id || null, bumps };
-      return await doneOps([['sources', 'put', s], ...(t ? [['txns', 'put', t]] : was ? [['txns', 'del', was.id]] : []), ...E.ops()], old ? 'Đã sửa sổ, số dư các nguồn đã tính lại.' + leftover(miss) : `Đã thêm sổ ${name}`);
+      return await doneOps([['sources', 'put', s], ...(t ? [['txns', 'put', t]] : was ? [['txns', 'del', was.id]] : []), ...E.ops()], old ? 'Đã sửa sổ, số dư các nguồn đã tính lại.' + leftover(miss) : `Đã thêm ${name}`);
     },
   });
 }
@@ -257,10 +258,10 @@ export function closeForm(id) {
   const back = f => L.balance(txns(), counts(), id, f.date || today())?.amount ?? 0, parts = f => [{ id: f.to, by: back(f) + (f.interest || 0) }];
   const sum = f => row('Tiền gốc trả về', `<span class="n">${money(back(f))}</span>`) + row('Tiền lãi', `<span class="n">${money(f.interest || 0)}</span>`) + row('Tổng nhận', `<span class="n">${money(back(f) + (f.interest || 0))}</span>`, 'line');
   sheet({
-    title: i.matured ? 'Tất toán' : 'Tất toán trước hạn', saveLabel: 'Tất toán', f: { to: bank && !bank.hidden ? bank.id : '', date: i.matured ? d.due : today(), interest: i.matured ? i.interest : null, cat: laiCat?.id || '+' },
+    title: i.matured ? 'Tất toán' : 'Tất toán trước hạn', foot: true, saveLabel: 'Tất toán', f: { to: bank && !bank.hidden ? bank.id : '', date: i.matured ? d.due : today(), interest: i.matured ? i.interest : null, cat: laiCat?.id || '+' },
     change: (f, k, me) => { if (['interest', 'date', 'to'].includes(k)) { liveAsk(f, me, parts(f)); $('[data-sum]', me.el).innerHTML = sum(f); } },
     view: f => `<div class="stack"><h2>${esc(s.name)}</h2><div class="f"><span>Tiền lãi thật nhận</span>${moneyIn('interest', f.interest, { name: 'Tiền lãi thật nhận' })}</div><p class="sub">${i.matured ? 'Đang điền sẵn số ước tính, bạn sửa theo số ngân hàng trả.' : `Rút trước hạn thường được ít lãi hơn nhiều. Đợi tới ${dmy(d.due)} thì lãi dự kiến là ${money(i.interest)}. Không có lãi thì nhập 0.`}</p>
-      ${field('Tiền về nguồn', srcSelect('to', f.to, false))}${dateField('Ngày tất toán', 'date', f.date, `min="${d.open}" max="${today()}"`)}${askBox(f, parts(f))}${field('Nhóm thu của tiền lãi', `<select data-f="cat">${opts([...(laiCat ? [] : [['+', 'Tiền lãi (tạo nhóm mới)']]), ...cats('in').map(c => [c.id, c.name])], f.cat)}</select>`)}<div class="card"><table class="sum" data-sum>${sum(f)}</table></div></div>`,
+      ${field('Tiền về nguồn', srcSelect('to', f.to, false))}${dayPick('date', f.date, { name: 'Ngày tất toán', min: d.open, max: today() })}${askBox(f, parts(f))}${field('Nhóm thu của tiền lãi', `<select data-f="cat">${opts([...(laiCat ? [] : [['+', 'Tiền lãi (tạo nhóm mới)']]), ...cats('in').map(c => [c.id, c.name])], f.cat)}</select>`)}<div class="card"><table class="sum" data-sum>${sum(f)}</table></div></div>`,
     save: async f => {
       if (f.interest == null) return at('interest', 'Nhập tiền lãi thật nhận, không có thì nhập 0');
       if (!f.to) return at('to', 'Chọn nguồn nhận tiền');

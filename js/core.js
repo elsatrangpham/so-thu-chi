@@ -50,14 +50,16 @@ export const label = t => t.type === 'xfer' ? 'Chuyển tiền' : DEBT[t.type] ?
 export const lastCount = src => counts().filter(c => Number.isFinite(c.items[src])).sort((a, b) => a.date < b.date ? 1 : -1)[0];
 
 // ---------- khung chung ----------
-export function toast(msg, action, fn) {
+/** msg: câu chữ, hoặc [dòng đậm, dòng phụ] để luôn gọn hai dòng. more: nút thứ hai [chữ, việc]. */
+export function toast(msg, action, fn, more) {
   $('#toast')?.remove();
   const el = document.createElement('div');
   el.id = 'toast'; el.setAttribute('role', 'status');
-  el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action)}</button>` : ''}`;
-  if (action) $('button', el).onclick = () => { el.remove(); fn(); };
+  const acts = [action && [action, fn], more].filter(Boolean);
+  el.innerHTML = `${Array.isArray(msg) ? `<span class="brief"><b>${esc(msg[0])}</b>${msg[1] ? `<small>${esc(msg[1])}</small>` : ''}</span>` : `<span>${esc(msg)}</span>`}${acts.map(([n]) => `<button>${esc(n)}</button>`).join('')}`;
+  el.querySelectorAll('button').forEach((b, i) => { b.onclick = () => { el.remove(); acts[i][1](); }; });
   (sheets.at(-1)?.el || document.body).append(el);
-  if (action !== 'Cập nhật') setTimeout(() => el.remove(), 6000);
+  if (action !== 'Cập nhật') setTimeout(() => el.remove(), action === 'Hoàn tác' ? 10000 : 6000);
 }
 export async function save(ops) {
   try { await commit(ops); }
@@ -68,6 +70,24 @@ export async function save(ops) {
 /** Các thao tác đưa dữ liệu về như trước khi chạy `ops`. Phải gọi trước khi lưu. */
 export const invert = ops => ops.map(([s, op, v]) => { const id = op === 'put' ? v.id : v, was = S[s].get(id); return was ? [s, 'put', was] : [s, 'del', id]; });
 export function refresh() { render(); sheets.forEach(s => s.live && s.draw()); }
+
+/** Vẽ lại thì nút đang có tiêu điểm bị thay bằng nút mới: gọi trước, trả hàm gọi sau khi vẽ để đưa tiêu điểm về đúng nút đó. Chỉ làm với nút, vì đặt tiêu điểm vào ô chọn có thể làm iPhone bật bảng chọn. */
+function sameSpot() {
+  const a = document.activeElement, root = a?.closest('#page,#tabs,dialog');
+  if (!root || !a.matches('button[data-act]')) return () => {};
+  const s = 'button' + ['act', 'k', 'v', 'id', 'n'].filter(k => a.dataset[k] !== undefined).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join(''), focusVisible = a.matches(':focus-visible');
+  return () => { if (document.activeElement === document.body) $(s, root)?.focus({ preventScroll: true, focusVisible }); };
+}
+const TABS = { home: 'Tổng quan', book: 'Sổ', report: 'Báo cáo', more: 'Thêm' };
+/** Cho màn vừa đóng trượt ra. Đây chỉ là phần hình còn lại, không nhận chạm nên màn bên dưới dùng được ngay. y: chỗ đang cuộn. far: các dòng nằm dưới mép màn hình, bỏ đi cho nhẹ. */
+function slideOut(el, y, far) {
+  const g = document.createElement('div'), end = () => g.remove();
+  if (!g.showPopover || matchMedia('(prefers-reduced-motion:reduce)').matches || document.hidden || /locked|cover/.test(document.documentElement.className)) return;
+  $('.ghost')?.remove(); $('#toast', el)?.remove(); far.forEach(r => r.remove());
+  g.className = 'ghost ' + el.className; g.inert = true; g.popover = 'manual'; g.setAttribute('aria-hidden', 'true');
+  g.append(...el.childNodes); document.body.append(g); g.showPopover(); g.scrollTop = y;
+  g.addEventListener('animationend', end); setTimeout(end, 300);
+}
 
 /** Hỏi một câu hai lựa chọn, trả true khi chọn yes. */
 export const ask = (msg, yes, no) => new Promise(ok => {
@@ -82,27 +102,30 @@ export const ask = (msg, yes, no) => new Promise(ok => {
 export const at = (k, msg) => ({ k: [k].flat(), msg });
 
 /** Mở một màn hình phủ. view(f) trả HTML, f giữ giá trị ô nhập có data-f. live: tự vẽ lại khi dữ liệu đổi.
-    save trả câu lỗi, hoặc at(ô, câu lỗi). hints(k): số gợi ý cho bàn phím. calm: các ô đổi mà không cần hỏi khi huỷ. */
-export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', acts = {}, live = false, change, hints, calm = [], foot }) { // foot: nút Lưu ghim ở đáy thay cho góc trên
-  const el = document.createElement('dialog');
-  el.innerHTML = `<div class="bar"><button class="link" data-act="close">${onSave ? 'Huỷ' : 'Đóng'}</button><h2>${esc(title)}</h2>${onSave && !foot ? `<button class="link" data-act="save">${saveLabel}</button>` : '<span></span>'}</div><div class="body"></div>${foot ? `<div class="gobar"><button class="btn" data-act="save">${saveLabel}</button></div>` : ''}`;
-  if (foot) el.className = 'foot';
+    save trả câu lỗi, hoặc at(ô, câu lỗi). hints(k): số gợi ý cho bàn phím. calm: các ô đổi mà không cần hỏi khi huỷ. next: màn có nhiều ô tiền liền nhau, bàn phím tiền có thêm phím Tiếp. */
+export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', acts = {}, live = false, change, hints, calm = [], foot, next }) { // foot: nút Lưu ghim ở đáy thay cho góc trên
+  const el = document.createElement('dialog'), from = sheets.at(-1)?.title || TABS[U.tab];
+  el.innerHTML = `<div class="bar">${onSave ? '<button class="link" data-act="close">Huỷ</button>' : `<button class="link goback" data-act="close" aria-label="Quay lại ${esc(from)}">${esc(from.length > 12 ? 'Quay lại' : from)}</button>`}<h2 tabindex="-1">${esc(title)}</h2>${onSave && !foot ? `<button class="link" data-act="save">${saveLabel}</button>` : '<span></span>'}</div><div class="body"></div>${foot ? `<div class="gobar"><button class="btn" data-act="save">${saveLabel}</button></div>` : ''}`;
+  el.className = (onSave ? 'rise' : 'side') + (foot ? ' foot' : ''); // form trượt từ dưới lên, màn xem trượt ngang
+  if (next) el.dataset.next = '';
   el.setAttribute('aria-label', title);
   let busy = false, err = null;
   const ex = {}; // phép tính đang gõ ở từng ô số tiền
   const find = k => el.querySelector(`[data-f="${CSS.escape(k)}"],[data-k="${CSS.escape(k)}"]`);
   const me = {
-    el, f, live,
+    el, f, live, title,
     /** keep: đang mở bàn phím tiền thì giữ nguyên. Không thì chỉ giữ khi ô còn trống. */
     draw(keep) {
-      const y = el.scrollTop, v = { ...f }, had = { ...ex }, after = redraw(el, k => keep === true || f[k] == null), open = new Map([...el.querySelectorAll('details[id]')].map(d => [d.id, d.open]));
+      const y = el.scrollTop, back = sameSpot(), v = { ...f }, had = { ...ex }, after = redraw(el, k => keep === true || f[k] == null), open = new Map([...el.querySelectorAll('details[id]')].map(d => [d.id, d.open]));
       Object.assign(f, v); for (const k in ex) if (!had[k]) delete ex[k]; // đóng bàn phím không được ghi đè số app vừa điền
       $('.body', el).innerHTML = view(f);
       for (const [id, o] of open) { const d = $('#' + id, el); if (d) d.open = o; }
       el.querySelectorAll('[data-money]').forEach(i => { if (ex[i.dataset.f]) { i.value = ex[i.dataset.f]; showCalc(i); } });
-      el.scrollTop = y; mark(); after();
+      el.querySelectorAll('.f>[role=group]:not([aria-label])').forEach(g => { const n = $('span', g.parentElement); if (n) g.setAttribute('aria-label', n.textContent); });
+      el.querySelectorAll('input:not([enterkeyhint])').forEach(i => { i.enterKeyHint = 'done'; });
+      el.scrollTop = y; mark(); after(); back();
     },
-    close() { const i = sheets.indexOf(me); if (i >= 0) sheets.splice(i, 1); hide(); el.close(); el.remove(); },
+    close() { const i = sheets.indexOf(me), top = i >= 0 && i === sheets.length - 1, y = el.scrollTop, rows = top ? [...el.querySelectorAll('.list>.row')] : [], far = rows.length > 60 ? rows.filter(r => r.getBoundingClientRect().top > innerHeight) : []; if (i >= 0) sheets.splice(i, 1); hide(); el.close(); el.remove(); if (top) slideOut(el, y, far); },
   };
   el.hints = (k, neg) => hints ? hints(f, k) : f.type === undefined || neg ? [] : L.amountHints(txns(), f, today());
   // Trống, 0 lần chọn và chưa có là như nhau: gõ rồi xoá đi thì không tính là đã đổi.
@@ -141,10 +164,13 @@ export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', a
     if (cash) { formatMoney(i); ex[k] = showCalc(i); }
     f[k] = i.type === 'checkbox' ? i.checked : cash ? readMoney(i) : i.value;
     ok(k);
+    if (i.closest('.dayp')) dayShow(i);
     change?.(f, k, me, e);
     if (i.dataset.re !== undefined && e.type === 'change') me.draw();
   };
   el.addEventListener('input', read); el.addEventListener('change', read);
+  // Ô chữ một dòng: nhấn Xong trên bàn phím thì bàn phím lui, lộ nút Lưu. Đang ghép dấu tiếng Việt thì bỏ qua.
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target.matches('input:not([data-money])')) { e.preventDefault(); e.target.blur(); } });
   el.addEventListener('cancel', e => { e.preventDefault(); if (el.classList.contains('kp')) hide(); else leave(); });
   el.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]');
@@ -153,6 +179,12 @@ export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', a
     const a = b.dataset.act;
     if (a === 'close') return leave();
     if (a === 'set') { f[b.dataset.k] = b.dataset.v; ok(b.dataset.k); change?.(f, b.dataset.k, me, e); return me.draw(b.dataset.k === 'type'); }
+    if (a === 'dayStep') {
+      const i = $(`[data-f="${CSS.escape(b.dataset.day)}"]`, el), v = L.addDays(i.value || today(), +b.dataset.by);
+      if ((i.max && v > i.max) || (i.min && v < i.min)) return;
+      i.value = v;
+      return void i.dispatchEvent(new Event('change', { bubbles: true }));
+    }
     if (a === 'save') {
       if (busy) return;
       busy = true;
@@ -164,12 +196,29 @@ export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', a
     }
     (acts[a] || ACT[a])?.(b.dataset, me);
   });
-  document.body.append(el); sheets.push(me); me.draw(); el.showModal(); el.scrollTop = 0; document.activeElement?.blur?.();
+  document.body.append(el); sheets.push(me); me.draw(); el.showModal(); el.scrollTop = 0; $('.bar h2', el).focus({ preventScroll: true });
   return me;
 }
 export const field = (name, html) => `<label class="f"><span>${name}</span>${html}</label>`;
 export const opts = (list, v) => list.map(([id, n]) => `<option value="${esc(id)}" ${id === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
-export const seg = (k, v, list) => `<div class="seg" role="group">${list.map(([id, n]) => `<button type="button" data-act="set" data-k="${k}" data-v="${id}" aria-pressed="${id === v}">${n}</button>`).join('')}</div>`;
+/** Chữ trên nút chọn ngày: Hôm nay, Hôm qua, T2, 21/12. Khác năm thì 21/12/25. */
+export const dayLabel = (s, now = today()) => {
+  if (!s) return 'Chọn ngày';
+  const [y, m, d] = s.split('-').map(Number);
+  return s === now || s === L.addDays(now, -1) ? L.shortDay(s, now) : y === +now.slice(0, 4) ? `${['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][new Date(y, m - 1, d).getDay()]}, ${L.shortDay(s, now)}` : dmy(s).slice(0, 6) + String(y).slice(-2);
+};
+/** Ô chọn ngày ‹ Hôm nay ›, dùng trong màn mở bằng sheet(). Hai mũi tên đổi một ngày, chạm chữ giữa thì mở lịch của máy. Đổi ngày thì change(f, k) chạy như ô nhập thường, form không vẽ lại. */
+export const dayPick = (k, v, { name = 'Ngày', max, min } = {}) => {
+  const b = (n, t, off) => `<button type="button" data-act="dayStep" data-day="${esc(k)}" data-by="${n}" aria-label="${t}" ${off ? 'disabled' : ''}>${n < 0 ? '‹' : '›'}</button>`;
+  return `<div class="f"><span>${name}</span><div class="dayp ${v === today() ? '' : 'other-day'}">${b(-1, 'Lùi một ngày', min && v <= min)}<label><b aria-live="polite">${dayLabel(v)}</b><input type="date" data-f="${esc(k)}" aria-label="${name}" value="${esc(v)}" ${max ? `max="${max}"` : ''} ${min ? `min="${min}"` : ''}></label>${b(1, 'Tới một ngày', max && v >= max)}</div></div>`;
+};
+function dayShow(i) {
+  const p = i.closest('.dayp'), [a, z] = p.querySelectorAll('button');
+  $('b', p).textContent = dayLabel(i.value); p.classList.toggle('other-day', i.value !== today());
+  a.disabled = !!i.min && !!i.value && i.value <= i.min; z.disabled = !!i.max && !!i.value && i.value >= i.max;
+}
+/** name: tên nhóm nút cho trình đọc màn hình. Nằm trong ô .f có nhãn thì tự lấy nhãn đó. */
+export const seg = (k, v, list, name = '') => `<div class="seg" role="group" ${name ? `aria-label="${esc(name)}"` : ''}>${list.map(([id, n]) => `<button type="button" data-act="set" data-k="${k}" data-v="${id}" aria-pressed="${id === v}">${n}</button>`).join('')}</div>`;
 // Mục tiêu tiết kiệm chỉ chọn được khi chuyển tiền; sổ có lãi chỉ ra vào qua màn Tiết kiệm.
 export const srcSelect = (k, v, unknown = true) => `<select data-f="${k}">${opts([['', 'Chọn nguồn tiền'], ...srcs(true).filter(s => s.id === v || !s.hidden && s.kind !== 'deposit' && (s.kind !== 'goal' || !unknown)).map(s => [s.id, s.name]), ...(unknown ? [['?', 'Chưa rõ nguồn']] : [])], v)}</select>`;
 export const empty = s => `<div class="empty">${s}</div>`;
@@ -184,7 +233,7 @@ export const day = s => L.shortDay(s, today());
 /** at: đang ở trong màn của nguồn này nên không nhắc lại tên nó. */
 export function txRow(t, showDate, at) {
   const name = label(t), note = (t.note || '').trim(), same = note.toLowerCase() === name.toLowerCase();
-  const sub = [showDate && day(t.date), t.type === 'xfer' ? `${srcName(t.src)} → ${srcName(t.dst)}` : t.src !== at && srcName(t.src), t.excl && 'không tính báo cáo', t.person && (t.type === 'in' || t.type === 'out') && 'với ' + t.person, !same && note].filter(Boolean);
+  const sub = [showDate && day(t.date), t.type === 'xfer' ? `${srcName(t.src)} → ${srcName(t.dst)}` : !same && note, t.type !== 'xfer' && t.src !== at && srcName(t.src), t.excl && 'không tính báo cáo', t.person && (t.type === 'in' || t.type === 'out') && 'với ' + t.person, t.type === 'xfer' && !same && note].filter(Boolean);
   return `<button class="row" data-act="tx" data-id="${esc(t.id)}">${badge(t.type === 'xfer' ? 'xfer' : DEBT[t.type] ? 'debts' : catIcon(S.cats.get(t.cat)))}<span class="grow"><b>${esc(name)}</b><span class="sub line${t.type === 'xfer' ? ' both' : ''}">${sub.map(esc).join(' · ')}</span></span>${tint(t.amount, dirOf(t))}</button>`;
 }
 
@@ -205,9 +254,11 @@ export const PAGES = {}, ACT = {};
 /** MARK[tab] trả true thì tab đó có chấm báo còn việc chờ. */
 export const MARK = {};
 export function render() {
+  const back = sameSpot();
   $('#page').innerHTML = `<div class="stack">${PAGES[U.tab]()}</div>`;
   const b = (k, n, dot = MARK[k]?.()) => `<button data-act="tab" data-k="${k}" ${U.tab === k ? 'aria-current="page"' : ''}><i>${ico(k)}${dot ? '<u></u>' : ''}</i>${n}${dot ? '<span class="vh">, có việc chờ</span>' : ''}</button>`;
-  $('#tabs').innerHTML = b('home', 'Tổng quan') + b('book', 'Sổ') + `<button class="add" data-act="add" aria-label="Ghi khoản mới">${ico('plus')}</button>` + b('report', 'Báo cáo') + b('more', 'Thêm');
+  $('#tabs').innerHTML = b('home', TABS.home) + b('book', TABS.book) + `<button class="add" data-act="add" aria-label="Ghi khoản mới">${ico('plus')}</button>` + b('report', TABS.report) + b('more', TABS.more);
+  back();
 }
 export const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 export const listSheet = (title, get) => sheet({ title, live: true, view: () => { const l = get().sort(newest); return `<div class="card list">${l.slice(0, 400).map(t => txRow(t, true)).join('') || empty('Không có khoản nào.')}</div>${l.length > 400 ? `<p class="sub">Đang hiện 400 trên ${l.length} khoản.</p>` : ''}`; } });
