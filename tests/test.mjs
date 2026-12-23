@@ -417,3 +417,11 @@ test('nhập lại file: tìm khoản cũ còn thiếu nguồn', () => {
   assert.deepEqual(got({ A: 'a', B: '', C: 'skip' }), [['o0', 'a'], ['o1', 'a']]); assert.deepEqual(got({}), []);
   assert.deepEqual(got({ A: 'a', B: 'b' }, old.map((t, i) => i ? t : { ...t, src: 'x' })), [['o1', 'a'], ['o2', 'b']]);
 });
+test('ngày viết ngắn không nhầm năm', () => {
+  const now = '2027-01-01', d = s => [L.shortDay(s, now), L.dayHead(s, now)];
+  assert.deepEqual(d(now), ['Hôm nay', 'Hôm nay, 01/01']);
+  assert.deepEqual(d('2026-12-31'), ['Hôm qua', 'Hôm qua, 31/12/2026']);
+  assert.deepEqual(d('2026-12-30'), ['30/12/2026', 'Thứ Tư, 30/12/2026']);
+  assert.deepEqual(d('2027-01-03'), ['03/01', 'Chủ Nhật, 03/01']);
+  assert.deepEqual(d('2028-01-01'), ['01/01/2028', 'Thứ Bảy, 01/01/2028']);
+});

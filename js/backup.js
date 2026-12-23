@@ -61,7 +61,7 @@ export function exportCSV() {
       ${f.unit === 'custom' ? `<div class="two">${field('Từ ngày', `<input type="date" data-f="from" value="${esc(f.from)}">`)}${field('Đến ngày', `<input type="date" data-f="to" value="${esc(f.to)}">`)}</div>` : ''}
       ${field('Nguồn tiền', `<select data-f="src">${opts([['', 'Tất cả nguồn'], ...srcs(true).map(s => [s.id, s.name]), ['?', 'Chưa rõ nguồn']], f.src)}</select>`)}
       ${field('Nhóm', `<select data-f="cat">${opts([['', 'Tất cả nhóm']], f.cat)}${group('Chi', cats('out').map(c => ['c:' + c.id, c.name]))}${group('Thu', cats('in').map(c => ['c:' + c.id, c.name]))}${group('Khác', [['debt', 'Vay nợ'], ['xfer', 'Chuyển tiền'], ['?', 'Chưa có nhóm']])}</select>`)}
-      <div id="expFoot" class="tight">${foot()}</div><p class="sub">File mở được bằng Excel hoặc Numbers. File này không thay được bản sao lưu, vì không có số đã đếm, ngân sách và khoản định kỳ.</p></div>`,
+      <div id="expFoot" class="tight">${foot()}</div><p class="sub">File này không thay được bản sao lưu.</p></div>`,
     change: (f, k, me) => { const x = $('#expFoot', me.el); if (x) x.innerHTML = foot(); },
     acts: {
       expStep: (d, me) => { f.at = L.shiftPeriod(period(), +d.n).from; me.draw(); },
