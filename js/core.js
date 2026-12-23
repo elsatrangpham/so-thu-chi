@@ -83,9 +83,10 @@ export const at = (k, msg) => ({ k: [k].flat(), msg });
 
 /** Mở một màn hình phủ. view(f) trả HTML, f giữ giá trị ô nhập có data-f. live: tự vẽ lại khi dữ liệu đổi.
     save trả câu lỗi, hoặc at(ô, câu lỗi). hints(k): số gợi ý cho bàn phím. calm: các ô đổi mà không cần hỏi khi huỷ. */
-export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', acts = {}, live = false, change, hints, calm = [] }) {
+export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', acts = {}, live = false, change, hints, calm = [], foot }) { // foot: nút Lưu ghim ở đáy thay cho góc trên
   const el = document.createElement('dialog');
-  el.innerHTML = `<div class="bar"><button class="link" data-act="close">${onSave ? 'Huỷ' : 'Đóng'}</button><h2>${esc(title)}</h2>${onSave ? `<button class="link" data-act="save">${saveLabel}</button>` : '<span></span>'}</div><div class="body"></div>`;
+  el.innerHTML = `<div class="bar"><button class="link" data-act="close">${onSave ? 'Huỷ' : 'Đóng'}</button><h2>${esc(title)}</h2>${onSave && !foot ? `<button class="link" data-act="save">${saveLabel}</button>` : '<span></span>'}</div><div class="body"></div>${foot ? `<div class="gobar"><button class="btn" data-act="save">${saveLabel}</button></div>` : ''}`;
+  if (foot) el.className = 'foot';
   el.setAttribute('aria-label', title);
   let busy = false, err = null;
   const ex = {}; // phép tính đang gõ ở từng ô số tiền

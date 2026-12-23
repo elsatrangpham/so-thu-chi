@@ -13,6 +13,7 @@ import { backup } from './backup.js';
 export function home() {
   const now = today(), list = srcs(), b = new Map(list.map(s => [s.id, L.balance(txns(), counts(), s.id, now)]));
   const total = totalSrcs().reduce((a, s) => a + ((b.get(s.id) || L.balance(txns(), counts(), s.id, now))?.amount || 0), 0), m = L.monthOf(now), r = L.monthTotals(txns(), m);
+  const unknown = totalSrcs().length > 0 && totalSrcs().every(s => !(b.get(s.id) || L.balance(txns(), counts(), s.id, now)));
   const due = dueCount(), diffs = openDiffs(), rules = dueRules(), bk = meta('backup'), n = S.txns.size;
   const out = [], todo = [];
   const job = (icon, title, sub, act, attrs = '', warn = '') => todo.push(`<button class="row job ${warn}" data-act="${act}" ${attrs}><i class="badge">${warn ? '!' : ico(icon)}</i><span class="grow"><b>${title}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="chev"></span></button>`);
@@ -31,7 +32,7 @@ export function home() {
   if (rest) todo.push(`<button class="row job" data-act="allJobs"><span class="grow">Còn ${rest} việc nữa</span><span class="chev"></span></button>`);
   if (last) todo.push(last);
   const monthBox = `<div class="inner"><div class="head"><h2>${L.monthName(m)}</h2><button class="link" data-act="report" data-now="1">Báo cáo</button></div>${inOut(r)}</div>`, jobs = todo.length ? `<div class="card list">${todo.join('')}</div>` : '';
-  if (list.length) out.push(`<section class="card top"><h1 class="sub">Tổng số dư</h1><p class="hero n">${money(total)}</p>${monthBox}</section>`, jobs);
+  if (list.length) out.push(`<section class="card top"><h1 class="sub">Tổng số dư</h1><p class="hero n">${unknown ? 'Chưa rõ' : money(total)}</p>${unknown ? '<p class="sub">Đếm tiền lần đầu để biết số dư.</p>' : ''}${monthBox}</section>`, jobs);
   else out.push(jobs);
   if (!list.length) out.push(`<div><h1>Sổ Thu Chi</h1><p class="sub">Dữ liệu chỉ lưu trên máy này.</p></div><div class="card stack"><div><h2>1. Thêm nguồn tiền</h2><p class="sub">Tiền mặt, ngân hàng, ví điện tử, kèm số dư đang có.</p></div><button class="btn" data-act="source">Thêm nguồn tiền</button><div><h2>2. Chuyển dữ liệu từ Money Lover</h2><p class="sub">Chọn file CSV đã xuất. File được đọc ngay trên máy.</p></div><button class="btn alt" data-act="import">Nhập file CSV</button></div>`);
   else if (!n) out.push(empty('Chưa có khoản nào. Bấm dấu + để ghi.'));

@@ -453,3 +453,7 @@ test('ngày viết ngắn không nhầm năm', () => {
   assert.deepEqual(d('2027-01-03'), ['03/01', 'Chủ Nhật, 03/01']);
   assert.deepEqual(d('2028-01-01'), ['01/01/2028', 'Thứ Bảy, 01/01/2028']);
 });
+test('ghi chú "Trả trước" không phải tên người', () => {
+  assert.equal(C.nameFromNote('Trả trước'), '');
+  assert.equal(C.nameFromNote('Minh trả trước'), 'Minh');
+});

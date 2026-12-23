@@ -113,12 +113,11 @@ export function txForm(pre = {}, rule) {
   if (old) f.src = old.src || '?';
   const box = countBox(f, old, mute), was = JSON.stringify(f), dated = f => field('Ngày', `<input type="date" data-f="date" value="${esc(f.date)}">`);
   const s = sheet({
-    title: rule ? 'Ghi khoản định kỳ' : old ? 'Sửa khoản' : 'Ghi khoản mới', f, change: (f, k, me, e) => { txChange(f, k, me, e); box.live(me); }, calm: old ? [] : ['type'],
+    title: rule ? 'Ghi khoản định kỳ' : old ? 'Sửa khoản' : 'Ghi khoản mới', f, change: (f, k, me, e) => { txChange(f, k, me, e); box.live(me); }, calm: old ? [] : ['type'], foot: true,
     view: f => `<div class="stack">${rule ? `<p class="sub">Chỉ đổi cho kỳ ${dmy(L.recurDate(rule))}. Khoản định kỳ đã đặt vẫn giữ nguyên.</p>` : ''}${txFields(f, dated(f))}${box.html()}${field('Ghi chú', `<input data-f="note" value="${esc(f.note)}" autocomplete="off">`)}
       ${f.type === 'in' || f.type === 'out' ? `<details id="more" ${f.person?.trim() || f.excl ? 'open' : ''}><summary>Thêm chi tiết</summary><div class="stack">${withField(f)}<label class="check"><input type="checkbox" data-f="excl" ${f.excl ? 'checked' : ''}>Không tính vào báo cáo và ngân sách</label></div></details>` : ''}
-      <button class="btn" data-act="save2">Lưu</button>${old ? '<div class="two"><button class="btn bad" data-act="del">Xoá</button><button class="btn alt" data-act="dup">Nhân bản</button></div>' : ''}</div>`,
+      ${old ? '<div class="two"><button class="btn bad" data-act="del">Xoá</button><button class="btn alt" data-act="dup">Nhân bản</button></div>' : ''}</div>`,
     acts: {
-      save2: (_, me) => $('.bar [data-act=save]', me.el).click(),
       who: (d, me) => {
         const l = L.owedBy(txns(), f.type, f.id), p = l.find(p => p.name === d.name);
         // Số đang có là do bấm tên khác điền vào thì đổi theo, còn số tự gõ thì giữ.

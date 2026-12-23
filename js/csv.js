@@ -302,7 +302,7 @@ export function adjustHint(t) {
 }
 
 const KIN = /^(anh|chị|em|mẹ|má|ba|bố|cha|cô|chú|bác|dì|cậu|mợ|thím|ông|bà|bạn|sếp|vợ|chồng|con)$/i;
-const STOP = new Set('cho vay mượn muon nợ no trả tra tiền tien lại của từ đòi đi lấy góp hết xong nốt ứng loan lend lent borrow borrowed debt repay repayment back to from paid pay money for collect collection'.split(' '));
+const STOP = new Set('trước truoc cho vay mượn muon nợ no trả tra tiền tien lại của từ đòi đi lấy góp hết xong nốt ứng loan lend lent borrow borrowed debt repay repayment back to from paid pay money for collect collection'.split(' '));
 const noEmoji = s => (s || '').normalize('NFC').replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]/gu, '').replace(/\s+/g, ' ').trim();
 /** Tên trong ghi chú do chính Money Lover tự ghi: "Cô Bình 💐 trả nợ" ở khoản thu nợ, "Trả cho Mèo Mun" ở khoản trả nợ. null nếu không phải mẫu đó, '' nếu là "Ai đó". */
 export function autoName(note, type) {

@@ -31,8 +31,8 @@ export function countBox(f, old, mute) {
   if (old) for (const p of parts(old, counts())) { const b = old.counted?.find(b => b.src === p.id && b.date === old.date && b.by); f[key(old.date, p)] = b && V.bumpHolds(p.c, b) ? 'no' : 'yes'; }
   const start = old && JSON.stringify(parts(old, counts()).map(p => f[key(old.date, p)]));
   const html = () => parts(f, after(), mute).map(p => {
-    const verb = p.dir < 0 ? 'trừ' : 'cộng', k = key(f.date, p), n = p.c.items[p.id];
-    return `<div class="note plain tight"><p>Số đếm ${f.date === today() ? 'hôm nay' : 'ngày ' + dmy(f.date)} của <b>${esc(srcName(p.id))}</b> đã ${verb} khoản này chưa?</p>${seg(esc(k), f[k], [['yes', `Đã ${verb}`], ['no', `Chưa ${verb}`]])}${f[k] === 'no' && p.by ? `<p class="sub">Số đếm sẽ thành <span class="n">${money(n + p.by)}</span>.</p>` : ''}</div>`;
+    const verb = p.dir < 0 ? 'trừ' : 'cộng', k = key(f.date, p), n = p.c.items[p.id], what = L.firstCount(counts(), p.id) === p.c.date ? 'Số dư bắt đầu' : 'Số đếm';
+    return `<div class="note plain tight"><p>${what} ${f.date === today() ? 'hôm nay' : 'ngày ' + dmy(f.date)} của <b>${esc(srcName(p.id))}</b> đã ${verb} khoản này chưa?</p>${seg(esc(k), f[k], [['yes', `Đã ${verb}`], ['no', `Chưa ${verb}`]])}${f[k] === 'no' && p.by ? `<p class="sub">${what} sẽ thành <span class="n">${money(n + p.by)}</span>.</p>` : ''}</div>`;
   }).join('');
   return {
     html: () => `<div data-cnt class="tight">${html()}</div>`,
