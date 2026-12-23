@@ -477,3 +477,17 @@ test('phím 00 và 000: không tạo số vô nghĩa', () => {
   for (const [a, b] of [['00', '0'], ['000', '0'], ['0005', '5'], ['45.000 + 00', '45.000 + 0'], ['45.000 + 0007', '45.000 + 7'], ['1200', '1.200'], ['5000', '5.000']]) assert.equal(L.calcText(a), b, a);
   assert.match(L.calc('45.000 ÷ 0').error, /chia được cho 0/);
 });
+test('chữ so sánh khớp đúng số ngày đem so', () => {
+  const T = (amount, date) => ({ type: 'out', amount, date }), old = ['2026-09-01', '2026-10-01', '2026-11-01', '2026-12-01'].map(d => T(100, d));
+  const say = (txns, date, unit, now, noun) => { const p = L.periodOf(date, unit); return L.against(L.versus(txns, p, now), noun); };
+  assert.equal(say(old, '2026-12-05', 'month', '2026-12-22', 'tháng'), '22 ngày đầu của 3 tháng trước');
+  assert.equal(say(old, '2026-12-05', 'month', '2026-12-31', 'tháng'), '3 tháng trước'); assert.equal(say(old, '2026-12-05', 'month', '2027-03-01', 'tháng'), '3 tháng trước');
+  assert.equal(say(old, '2026-12-05', 'month', '2026-12-01', 'tháng'), 'ngày đầu của 3 tháng trước');
+  assert.equal(say(old, '2026-10-05', 'month', '2026-10-10', 'tháng'), '10 ngày đầu của tháng trước');
+  assert.equal(say(old, '2026-12-22', 'week', '2026-12-22', 'tuần'), '2 ngày đầu của 3 tuần trước');
+  const all = [T(1, '2026-10-01')], p = L.periodOf('2027-03-01', 'month');
+  assert.equal(L.cutShort(p, L.versus(all, p, '2027-03-30')), true); assert.equal(L.cutShort(p, L.versus(all, p, '2027-03-28')), false); assert.equal(L.cutShort(p, L.versus(all, p, '2027-04-02')), false);
+});
+test('tìm cafe ra cà phê, chữ khác giữ nguyên', () => {
+  for (const [s, q, ok] of [['ca phe', 'cafe', true], ['ca phe', 'cf', true], ['ca phe', 'caphe', true], ['cafe sang', 'ca phe', true], ['cafe sang', 'caf', true], ['ca phe sua', 'ca phe', true], ['an uong', 'cafe', false], ['cho', 'cf', false], ['com', 'co', true]]) assert.equal(L.findText(s, q), ok, s + ' / ' + q);
+});
