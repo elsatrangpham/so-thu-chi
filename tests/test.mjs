@@ -390,3 +390,11 @@ test('tên trong ghi chú tự động của Money Lover', () => {
   for (const [n, t, v] of [['Cô Bình 💐 trả nợ', 'collect', 'Cô Bình'], ['Anh Hai ❤️ trả nợ', 'collect', 'Anh Hai'], ['Hoa Lớp Trưởng (Tổ 2) 🥟 trả nợ', 'collect', 'Hoa Lớp Trưởng (Tổ 2)'], ['Lan ❤️ trả nợ tiền vở', 'collect', 'Lan'], ['Trả cho Mèo Mun 🐱', 'repay', 'Mèo Mun'],
     ['Ai đó trả nợ', 'collect', ''], ['Trả cho ai đó', 'repay', ''], ['Mua gạo', 'lend', null], ['Tiền trả nợ', 'collect', null], ['trả nợ', 'collect', null], ['Lan trả nợ', 'lend', null]]) assert.equal(C.autoName(n, t), v, n);
 });
+test('ngày viết ngắn không nhầm năm', () => {
+  const now = '2027-01-01', d = s => [L.shortDay(s, now), L.dayHead(s, now)];
+  assert.deepEqual(d(now), ['Hôm nay', 'Hôm nay, 01/01']);
+  assert.deepEqual(d('2026-12-31'), ['Hôm qua', 'Hôm qua, 31/12/2026']);
+  assert.deepEqual(d('2026-12-30'), ['30/12/2026', 'Thứ Tư, 30/12/2026']);
+  assert.deepEqual(d('2027-01-03'), ['03/01', 'Chủ Nhật, 03/01']);
+  assert.deepEqual(d('2028-01-01'), ['01/01/2028', 'Thứ Bảy, 01/01/2028']);
+});

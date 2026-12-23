@@ -12,7 +12,7 @@ const home=async()=>{await close();await p.click('nav button[data-k=home]')},sav
 const open=async name=>{await sav();await T().locator(`.row:has-text("${name}")`).first().click();await w(50)};
 const over=async at=>assert(await p.evaluate(()=>[document.documentElement,...document.querySelectorAll('dialog')].every(e=>e.scrollWidth<=innerWidth)),'tràn '+at);
 await p.goto(BASE);await p.waitForSelector('text=Thêm nguồn tiền');
-async function src(name,v,d,o={}){await home();await p.evaluate(()=>document.querySelector('main [data-act=source]').click());await F('name',name);if(o.off)await T().locator('[data-f=noTotal]').check();if(o.icon){await T().locator('[data-act=icon]').click();await shot('n-icons');await T().locator(`[data-k=${o.icon}]`).click()}await F('amount',v);await F('date',d);await save();assert.equal(await n(),0)}
+async function src(name,v,d,o={}){await home();await p.evaluate(()=>import(new URL('js/core.js',document.baseURI)).then(m=>m.ACT.source({})));await F('name',name);if(o.off)await T().locator('[data-f=noTotal]').check();if(o.icon){await T().locator('[data-act=icon]').click();await shot('n-icons');await T().locator(`[data-k=${o.icon}]`).click()}await F('amount',v);await F('date',d);await save();assert.equal(await n(),0)}
 await src('Tiền mặt',2000000,iso(-20));await src('Vietcombank',50000000,iso(-20));
 await src('Quỹ lớp',3000000,iso(-20),{off:true,icon:'study'});
 assert.equal((await bal()).total,52000000);assert((await p.innerText('.hero')).includes('52.000.000'));assert((await p.innerText('main')).includes('không tính vào tổng'));
@@ -35,7 +35,7 @@ assert((await T().locator('[data-est]').innerText()).includes('550.000 đ'));awa
 x=await bal();assert.deepEqual([x.total,x['Sổ 6 tháng'],x.Vietcombank],[53000000,10000000,38000000]);
 await open('Sổ 6 tháng');await shot('n-dep',1);assert((await T().innerText()).includes('còn 360 ngày'));
 // ---- đếm VCB hôm nay rồi gửi thêm trong ngày
-await home();await p.click('nav button[data-k=count]');await p.click('main .btn[data-act=count]');assert(!(await T().innerText()).includes('Sổ 6 tháng'),'sổ không nằm trong form đếm');await T().locator('.f:has-text("Vietcombank") [data-money]').fill('38000000');await save();
+await home();await p.click('nav button[data-k=more]');await p.click('main [data-act=counts]');await T().locator('.btn[data-act=count]').first().click();assert(!(await T().innerText()).includes('Sổ 6 tháng'),'sổ không nằm trong form đếm');await T().locator('.f:has-text("Vietcombank") [data-money]').fill('38000000');await save();
 await sav();await T().locator('[data-act=depNew]').click();await F('name','Sổ hôm nay');await F('principal',8000000);await Sel('from','Vietcombank');await F('due',iso(365));await F('rate','6');await save();assert((await toast()).includes('Chọn xem số cuối ngày'));
 await T().locator('.note .seg >> text=Chưa trừ').click();assert((await T().innerText()).includes('30.000.000 đ'));await T().locator('[data-ask]').scrollIntoViewIfNeeded();await shot('n-hoi');await save();
 x=await bal();assert.deepEqual([x.total,x['Sổ hôm nay'],x.Vietcombank],[53000000,8000000,30000000]);

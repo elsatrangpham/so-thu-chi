@@ -26,16 +26,16 @@ const PIN = '246802', NEW = '975310', errs = [];
       budgets: [{ id: '*', amount: 5000000 }, { id: 'out-0', amount: 1000000 }], // kiểu cũ
       txns: [X('a', 300000, at(-20), 'out-0'), X('b', 300000, at(-10), 'out-0'), X('c1', 200000, at(-1), 'out-0'), X('d', 900000, '2026-11-10', 'out-0', 'vcb'), X('e', 400000, at(0), 'out-1', 'vcb'), X('x', 100000, at(-3), 'out-1')] });
     await p.reload(); await p.waitForSelector('.hero');
-    const home = await p.innerText('main'); assert(/Đã chi 80% hạn mức/.test(home), home); assert(home.includes('1.300.000 đ trên 5.000.000 đ')); assert(home.includes('Nên chi tối đa 370.000 đ/ngày'));
+    const home = await p.innerText('main'); assert(/Đã chi 80% hạn mức/.test(home), home); assert(/Tổng chi\s+Còn 3.700.000 đ/.test(home), home);
     await p.locator('text=Ngân sách').first().scrollIntoViewIfNeeded(); await shot('ns-tongquan');
     await p.click('nav button[data-k=more]'); await p.click('main [data-act=budgets]');
-    let t = await T().innerText(); assert(t.includes('Tháng 12/2026') && t.includes('Còn 10 ngày, nên chi tối đa khoảng 20.000 đ mỗi ngày') && t.includes('Ước tính cả kỳ: khoảng 1.127.000 đ, vượt 127.000 đ'), t); await shot('ns-ds');
+    let t = await T().innerText(); assert(t.includes('Tháng 12/2026') && t.includes('1.300.000 đ trên 5.000.000 đ') && t.includes('370.000 đ/ngày') && t.includes('20.000 đ/ngày') && !t.includes('Ước tính'), t); await shot('ns-ds');
     // sửa tháng này, lặp lại: tháng trước giữ nguyên
-    await T().locator('.row', { hasText: 'Ăn uống' }).click(); assert(await T().locator('[data-f=repeat]').isChecked()); await shot('ns-sua');
+    await T().locator('.row', { hasText: 'Ăn uống' }).click(); t = await T().innerText(); assert(t.includes('Còn 10 ngày, nên chi tối đa khoảng 20.000 đ mỗi ngày') && t.includes('Ước tính cả kỳ: khoảng 1.127.000 đ, vượt 127.000 đ'), t); assert(await T().locator('[data-f=repeat]').isChecked()); await shot('ns-sua');
     await T().locator('[data-f=amount]').fill('2000000'); await T().locator('[data-act=save]').click(); await p.waitForFunction(() => document.querySelectorAll('dialog').length === 1);
     const lim = async () => (await T().locator('.row', { hasText: 'Ăn uống' }).innerText()).match(/trên ([\d.]+)/)?.[1];
     const go = n => T().locator(`[data-act=step][data-n="${n}"]`).click();
-    assert.equal(await lim(), '2.000.000'); await go(-1); assert.equal(await lim(), '1.000.000'); t = await T().innerText(); assert(t.includes('900.000 đ trên') && t.includes('Kỳ đã qua') && !t.includes('nên chi')); await shot('ns-ky-truoc');
+    assert.equal(await lim(), '2.000.000'); await go(-1); assert.equal(await lim(), '1.000.000'); t = await T().innerText(); assert(t.includes('900.000 đ trên') && t.includes('Kỳ đã qua') && !t.includes('/ngày')); await shot('ns-ky-truoc');
     await go(1); await go(1); assert.equal(await lim(), '2.000.000');
     // tháng 1 chỉ một kỳ
     await T().locator('.row', { hasText: 'Ăn uống' }).click(); await T().locator('[data-f=amount]').fill('3000000'); await T().locator('[data-f=repeat]').click(); assert.equal(await T().locator('[data-f=amount]').inputValue(), '3.000.000'); assert((await T().innerText()).includes('Chỉ áp dụng cho Tháng 1/2027')); await T().locator('[data-act=save]').click(); await p.waitForTimeout(80);
@@ -55,8 +55,8 @@ const PIN = '246802', NEW = '975310', errs = [];
     const before = JSON.stringify(await get(p, 'budgets'));
     await T().locator('.row', { hasText: 'Ăn uống' }).click(); await T().locator('[data-act=end]').click(); await p.waitForTimeout(80); assert.equal(await T().locator('.row', { hasText: 'Ăn uống' }).count(), 0); await go(-1); assert.equal(await lim(), '1.000.000');
     await p.click('#toast button'); await p.waitForTimeout(80); assert.equal(JSON.stringify(await get(p, 'budgets')), before); await go(1); assert.equal(await lim(), '2.000.000');
-    await T().locator('[data-act=close]').click(); await p.click('nav button[data-k=home]'); assert.equal(await p.locator('main [data-act=budget]').count(), 4); assert((await p.innerText('main')).includes('Xem 2 ngân sách khác'));
-    await p.locator('text=Xem 2 ngân sách khác').scrollIntoViewIfNeeded(); await shot('ns-tongquan2'); await p.setViewportSize({ width: 320, height: 568 }); await over(p); await p.setViewportSize({ width: 390, height: 664 });
+    await T().locator('[data-act=close]').click(); await p.click('nav button[data-k=home]'); assert.equal(await p.locator('main [data-act=budget]').count(), 3); assert(/Tuần này · Vietcombank/.test(await p.innerText('main')));
+    await p.locator('main [data-act=budgets]').scrollIntoViewIfNeeded(); await shot('ns-tongquan2'); await p.setViewportSize({ width: 320, height: 568 }); await over(p); await p.setViewportSize({ width: 390, height: 664 });
     // sao lưu, khôi phục bản mới và bản cũ
     const pick = async f => { const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('main [data-act=restore]')]); await fc.setFiles(f); };
     await p.click('nav button[data-k=more]'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('main [data-act=backup]')]); await dl.saveAs(D + 'ns-bk.json'); const bk = JSON.parse(fs.readFileSync(D + 'ns-bk.json'));

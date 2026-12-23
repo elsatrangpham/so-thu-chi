@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, all, uid } from './db.js';
-import { $, esc, dmy, today, tint, dirOf, UNIT, srcs, srcName, label, toast, save, sheet, field, opts, seg, ACT } from './core.js';
+import { $, esc, dmy, day, today, tint, dirOf, UNIT, srcs, srcName, label, toast, save, sheet, field, opts, seg, empty, ACT } from './core.js';
 import { txFields, txChange, txCheck, txForm, withField, countNote, clean } from './tx.js';
 
 const soon = (a, b) => L.recurDate(a) < L.recurDate(b) ? -1 : 1;
@@ -15,9 +15,9 @@ export const recurView = () => sheet({
     const now = today(), due = dueRules(), ended = all('recurring').filter(r => L.recurEnded(r)).sort(soon), rest = all('recurring').filter(r => !due.includes(r) && !ended.includes(r)).sort(soon);
     const info = r => `<b>${esc(label(r))}</b><span class="sub">${tint(r.amount, dirOf(r))} · ${esc(srcName(r.src))} · mỗi ${r.every > 1 ? r.every + ' ' : ''}${UNIT[r.unit]}${endText(r) ? ' · ' + endText(r) : ''}${r.person && (r.type === 'in' || r.type === 'out') ? ' · với ' + esc(r.person) : ''}${r.note ? ' · ' + esc(r.note) : ''}</span>`;
     const row = (r, side) => `<button class="row" data-act="rule" data-id="${esc(r.id)}"><span class="grow">${info(r)}</span><span class="sub">${side}</span></button>`;
-    return `<div class="stack"><p class="sub">Tới hạn thì app hỏi lại. Bấm Ghi để ghi đúng như đã đặt, Thay đổi để sửa trước khi ghi, Bỏ qua nếu kỳ này không có.</p>${due.map(r => { const id = `data-id="${esc(r.id)}"`, n = L.recurOverdue(r, now); return `<div class="card tight"><div class="head due"><div class="grow">${info(r)}</div><button class="link" data-act="rule" ${id}>Sửa</button></div><p><b>Kỳ ${dmy(L.recurDate(r))}</b>${n > 1 ? `<span class="sub"> · sau kỳ này còn ${n > 99 ? 'hơn 98' : n - 1} kỳ tới hạn</span>` : ''}</p><div class="three"><button class="btn" data-act="post" ${id}>Ghi</button><button class="btn alt" data-act="edit" ${id}>Thay đổi</button><button class="btn alt" data-act="skip" ${id}>Bỏ qua</button></div></div>`; }).join('')}
-      ${rest.length ? `<div class="card list">${rest.map(r => row(r, r.paused ? 'Tạm dừng' : dmy(L.recurDate(r)))).join('')}</div>` : ''}<button class="btn ${due.length ? 'alt' : ''}" data-act="rule">Thêm khoản định kỳ</button>
-      ${ended.length ? `<section class="tight"><h2>Đã kết thúc</h2><div class="card list">${ended.map(r => row(r, r.done ? `${dmy(L.recurDate(r, r.done - 1))}` : '')).join('')}</div></section>` : ''}</div>`;
+    return `<div class="stack">${due.length + rest.length + ended.length ? '' : empty('Tiền nhà, tiền mạng, trả góp. Tới hạn thì app hỏi lại trước khi ghi.')}${due.map(r => { const id = `data-id="${esc(r.id)}"`, n = L.recurOverdue(r, now); return `<div class="card tight"><div class="head due"><div class="grow">${info(r)}</div><button class="link" data-act="rule" ${id}>Sửa</button></div><p><b>Kỳ ${dmy(L.recurDate(r))}</b>${n > 1 ? `<span class="sub"> · sau kỳ này còn ${n > 99 ? 'hơn 98' : n - 1} kỳ tới hạn</span>` : ''}</p><div class="three"><button class="btn" data-act="post" ${id}>Ghi</button><button class="btn alt" data-act="edit" ${id}>Thay đổi</button><button class="btn alt" data-act="skip" ${id}>Bỏ qua</button></div></div>`; }).join('')}
+      ${rest.length ? `<div class="card list">${rest.map(r => row(r, r.paused ? 'Tạm dừng' : day(L.recurDate(r)))).join('')}</div>` : ''}<button class="btn ${due.length ? 'alt' : ''}" data-act="rule">Thêm khoản định kỳ</button>
+      ${ended.length ? `<section class="tight"><h2>Đã kết thúc</h2><div class="card list">${ended.map(r => row(r, r.done ? day(L.recurDate(r, r.done - 1)) : '')).join('')}</div></section>` : ''}</div>`;
   },
   acts: {
     post: once(async r => { const date = L.recurDate(r), t = { ...clean(r), src: r.src, id: uid(), t: Date.now(), date, excl: false }; if (await save([['txns', 'put', t], ['recurring', 'put', { ...r, done: r.done + 1 }]])) toast(`Đã ghi ngày ${dmy(date)}. ${countNote(t)}`.trim(), 'Hoàn tác', () => save([['txns', 'del', t.id], ['recurring', 'put', r]])); }),
