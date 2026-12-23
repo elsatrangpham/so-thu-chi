@@ -196,3 +196,11 @@ span.meter{display:block}.top>.meter{background:var(--card);margin:10px 0 6px}.m
 .month.step b{align-self:center;text-align:center}
 #impSum h2{margin-bottom:4px}
 .err:empty{display:none}
+/* thanh nút luôn ở đáy khi nhập CSV */
+.body:has(>.gobar){display:flex;flex-direction:column;min-height:calc(100dvh - env(safe-area-inset-top) - 57px);padding-bottom:0}.body>.gobar{margin-top:auto}.body:has(>.gobar)>.stack{margin-bottom:16px}
+.gobar{position:sticky;bottom:0;z-index:2;margin:0 -16px;padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);background:var(--bg);border-top:1px solid var(--line)}
+.gobar .err{margin-bottom:8px}.gobar .pair{display:grid;grid-template-columns:minmax(100px,1fr) 2fr;gap:12px}.gobar .pair .btn{padding-inline:8px}
+.cols td:first-child{white-space:nowrap;font-weight:600}[data-sec]{scroll-margin-top:calc(env(safe-area-inset-top) + 64px)}
+#impDebt:empty{display:none}details .list{padding:0}dialog:has(.gobar) #toast{bottom:calc(env(safe-area-inset-bottom) + 92px)}
+.card[data-d]{padding-block:6px}.card[data-d][open]{padding-bottom:16px}@media(max-width:350px){.two:has(>.f){grid-template-columns:minmax(0,1fr)}}
+#impSum .io{grid-template-columns:minmax(0,1fr);gap:4px}#impSum .io>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border:0;padding:0}
