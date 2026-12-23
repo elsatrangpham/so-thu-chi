@@ -26,7 +26,7 @@ await F('amount').fill('100000+20000');
 // T12 với ai; Lưu tự tính biểu thức còn chờ
 await chi();await F('person').fill('Lan <i>');await F('note').fill('Phở sáng');await F('date').fill(iso(-3));await save();
 let d=await db();assert.equal(d.txns.length,1);assert.equal(d.txns[0].amount,120000);assert.equal(d.txns[0].person,'Lan <i>');assert.equal(d.txns[0].amountExpr,undefined);
-await p.click('nav button[data-k=book]');await p.locator('#find').pressSequentially('lan');assert.match(await p.innerText('#book'),/Phở sáng · .+ · với Lan <i>/);
+await p.click('nav button[data-k=book]');await p.locator('#find').pressSequentially('lan');assert.match(await p.innerText('#book'),/với Lan <i> · Phở sáng/);
 // T9 nhân bản
 await p.click('#book [data-act=tx]');await wide();await act('dup').click();assert.equal(await p.locator('dialog').count(),1);assert.equal(await T().locator('h2').innerText(),'Bản sao');assert.equal(await F('date').inputValue(),iso());assert.equal(await F('person').inputValue(),'Lan <i>');await close();assert.equal((await db()).txns.length,1);
 await p.click('#book [data-act=tx]');await F('note').fill('đang sửa dở');await act('dup').click();assert.equal(await p.locator('dialog').count(),2);await save();assert.equal(await F('note').inputValue(),'đang sửa dở');await close();

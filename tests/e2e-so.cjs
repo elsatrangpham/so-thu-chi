@@ -20,11 +20,11 @@ const per=v=>p.locator('select[data-ch=month]').selectOption(v),top=()=>p.evalua
 assert.equal(await p.locator('select[data-ch=month] option:checked').innerText(),'Tháng 12/2026');
 let x=await book();assert(/Số dư\s*đầu kỳ\s*22\.000\.000 đ →\s*hôm nay\s*35\.505\.000 đ/.test(x),x);// 2tr + 20tr
 // 10/12: 1,5+19+0,3 = 20,8tr; +15tr -300k +100k -95k = 35,505tr
-assert((await p.innerText('.bal')).includes('35.505.000 đ'),await p.innerText('.bal'));assert(x.includes('Momo 10/12/2026'));assert(/Chủ Nhật, 20\/12\s*−95\.000 đ/.test(x),x);assert.equal(await p.locator('#book .day small').count(),0);
+assert((await p.innerText('.bal')).includes('35.505.000 đ'),await p.innerText('.bal'));assert(x.includes('Momo 10/12/2026'));assert(/Chủ Nhật, 20\/12\s*Số dư 35\.505\.000 đ/.test(x),x);
 await shot('so1');await fits();await p.setViewportSize({width:320,height:568});await shot('so1-320');await p.setViewportSize({width:390,height:664});
 await p.click('nav button[data-k=home]');assert((await p.innerText('.hero')).includes('35.505.000 đ'));await p.click('nav button[data-k=book]');
 // một nguồn: lọc trong màn Lọc, có số dư từng ngày, bấm × trên thẻ là bỏ
-await src('s0');x=await book();assert(/Chủ Nhật, 20\/12\s*Số dư 2\.205\.000 đ/.test(x)&&/Thứ Năm, 17\/12\s*Số dư 2\.200\.000 đ\s*Vay nợ −300\.000 đ/.test(x),x);assert.equal(await p.locator('.fil button').count(),1);await shot('so1-nguon');await p.click('.fil [data-k=src]');assert.equal(await p.locator('.fil,[data-act=filterForm][aria-pressed=true],#book .day small').count(),0);
+await src('s0');x=await book();assert(/Chủ Nhật, 20\/12\s*Số dư 2\.205\.000 đ/.test(x)&&/Thứ Năm, 17\/12\s*Số dư 2\.200\.000 đ\s*Vay nợ −300\.000 đ/.test(x),x);assert.equal(await p.locator('.fil button').count(),1);await shot('so1-nguon');await p.click('.fil [data-k=src]');assert.equal(await p.locator('.fil,[data-act=filterForm][aria-pressed=true]').count(),0);
 await src('s2');x=await book();assert(x.includes('Số dư chỉ có từ 10/12/2026')&&x.includes('chưa có'),x);await src('');
 // khoảng thời gian
 await per('u:week');assert.equal(await p.locator('select[data-ch=month] option:checked').innerText(),'21/12 – 27/12/2026');assert.equal(await p.locator('.cal,[data-act=calToggle]').count(),0);assert.equal(await p.locator('#book .day').count(),1);await fits();

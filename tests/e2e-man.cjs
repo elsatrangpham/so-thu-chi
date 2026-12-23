@@ -67,7 +67,7 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
 
   // ---- Sổ
   await seed(); await tab('book'); t = await main(); assert(t.includes('Hôm nay, 23/12') && t.includes('Hôm qua, 22/12') && t.includes('Thứ Năm, 10/12')); assert.equal(t.split('cà phê').length, 1, 'ghi chú trùng tên nhóm thì ẩn');
-  assert(!/Số dư [\d.]+ đ\s*Vay nợ/.test(t) && !t.includes('Vay nợ −'), t); assert.equal(await p.locator('#book .day small').count(), 0); assert.equal(await p.locator('.bal .n').count(), 2); const hs = await p.locator('#book .row').evaluateAll(l => l.map(e => e.getBoundingClientRect().height)); assert(Math.max(...hs) < 66, 'dòng phụ chỉ một hàng ' + hs);
+  assert(/Số dư [\d.]+ đ/.test(t), t); assert(await p.locator('#book .day small').count() > 0); assert.equal(await p.locator('.bal .n').count(), 2); const hs = await p.locator('#book .row').evaluateAll(l => l.map(e => e.getBoundingClientRect().height)); assert(Math.max(...hs) < 66, 'dòng phụ chỉ một hàng ' + hs);
   const src = async v => { await p.click('[data-act=filterForm]'); await p.locator('dialog [data-f=src]').selectOption(v); await p.click('dialog .gobar [data-act=save]'); };
   await src('nh'); assert(/Số dư [\d.]+ đ\s*[^\n]*Chuyển tiền −200.000 đ/.test(await main()), await main()); await p.click('.fil [data-k=src]'); await p.locator('main select[data-ch=month]').selectOption('u:all'); assert((await main()).includes('Thứ Ba, 23/12/2025')); await p.click('text=Về xem theo tháng');
   // lịch ẩn sẵn, app nhớ lựa chọn của người dùng

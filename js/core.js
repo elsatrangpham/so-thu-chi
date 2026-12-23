@@ -235,7 +235,7 @@ export const day = s => L.shortDay(s, today());
 /** at: đang ở trong màn của nguồn này nên không nhắc lại tên nó. */
 export function txRow(t, showDate, at) {
   const name = label(t), note = (t.note || '').trim(), same = note.toLowerCase() === name.toLowerCase();
-  const sub = [showDate && day(t.date), t.type === 'xfer' ? `${srcName(t.src)} → ${srcName(t.dst)}` : !same && note, t.type !== 'xfer' && t.src !== at && srcName(t.src), t.excl && 'không tính báo cáo', t.person && (t.type === 'in' || t.type === 'out') && 'với ' + t.person, t.type === 'xfer' && !same && note].filter(Boolean);
+  const sub = [showDate && day(t.date), t.type === 'xfer' ? `${srcName(t.src)} → ${srcName(t.dst)}` : t.src !== at && srcName(t.src), t.excl && 'không tính báo cáo', t.person && (t.type === 'in' || t.type === 'out') && 'với ' + t.person, !same && note].filter(Boolean);
   return `<button class="row" data-act="tx" data-id="${esc(t.id)}">${badge(t.type === 'xfer' ? 'xfer' : DEBT[t.type] ? 'debts' : catIcon(S.cats.get(t.cat)))}<span class="grow"><b>${esc(name)}</b><span class="sub line${t.type === 'xfer' ? ' both' : ''}">${sub.map(esc).join(' · ')}</span></span>${tint(t.amount, dirOf(t))}</button>`;
 }
 

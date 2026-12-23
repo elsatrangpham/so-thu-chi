@@ -157,7 +157,7 @@ export function bookBody() {
   if (key !== seen) { seen = key; limit = STEP; }
   for (const t of whole) if (r[t.type] !== undefined && !t.excl) r[t.type] += t.amount;
   for (const t of list.slice(0, limit)) { const l = days.get(t.date); l ? l.push(t) : days.set(t.date, [t]); }
-  const cal = !U.find && p.unit === 'month' && !meta('calHidden', true), nets = L.dayNets(list), bal = balances(p, oneSrc() ? days.keys() : []), filtered = U.filter || advOn();
+  const cal = !U.find && p.unit === 'month' && !meta('calHidden', true), nets = L.dayNets(list), bal = balances(p, days.keys()), filtered = U.filter || advOn();
   shown = list.map(t => t.id);
   if (U.sel) { const ok = new Set(shown); for (const id of U.sel) if (!ok.has(id)) U.sel.delete(id); }
   const row = t => U.sel ? txRow(t).replace('data-act="tx"', `data-act="pick" aria-pressed="${U.sel.has(t.id)}"`) : txRow(t);
@@ -167,7 +167,7 @@ export function bookBody() {
   ${cal ? calendar(whole) : ''}
   ${list.length ? '' : empty(none)}
   ${!U.sel && U.filter === '?' && list.length && srcs().length ? `<button class="btn alt" data-act="assign">Gán nguồn cho ${list.length} khoản này</button>` : ''}
-  ${[...days].map(([d, l]) => { const net = nets.get(d), b = oneSrc() ? bal.on.get(d) : null, why = b == null ? '' : bal.why(l); return `<section class="card list"><div class="day"><span>${L.dayHead(d, today())}${b == null ? '' : `<small>Số dư ${money(b)}</small>${why ? `<small>${why}</small>` : ''}`}</span>${net === undefined ? '' : amt(net, true)}</div>${l.map(row).join('')}</section>`; }).join('')}
+  ${[...days].map(([d, l]) => { const net = nets.get(d), b = bal.on.get(d), why = b == null ? '' : bal.why(l); return `<section class="card list"><div class="day"><span>${L.dayHead(d, today())}${b == null ? '' : `<small>Số dư ${money(b)}</small>${why ? `<small>${why}</small>` : ''}`}</span>${net === undefined ? '' : amt(net, true)}</div>${l.map(row).join('')}</section>`; }).join('')}
   ${list.length > limit ? `<div class="more"><p class="sub">Đang hiện ${num(limit)} trên ${num(list.length)} khoản.${U.sel ? ' Nút "Chọn hết" gồm cả các khoản chưa hiện.' : ''}</p><button class="btn alt" data-act="moreRows">Xem thêm ${num(Math.min(STEP, list.length - limit))} khoản</button></div>` : ''}</div>${U.sel ? `<div class="selbar" role="toolbar" aria-label="Sửa các khoản đã chọn">${selBar()}</div>` : ''}`;
 }
 export function book() {
