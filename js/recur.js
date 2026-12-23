@@ -57,7 +57,7 @@ export function ruleForm(id) {
   const ahead = f => {
     const g = (f.end === 'until' && !f.until) || (f.end === 'times' && !String(f.left)) ? { ...f, end: 'never' } : f, err = bad(g); // chưa điền ngày dừng thì cứ xem như chưa có
     if (err) return err.msg;
-    const r = plan(g), l = L.recurNext(r, r.times || r.until ? 1000 : 4), far = l[2] > L.addDays(l[0], 300), say = d => far ? dmy(d) : dmy(d).slice(0, 5);
+    const r = plan(g), l = L.recurNext(r, r.times || r.until ? 1000 : 4), far = l.length > 2 && l[2] > L.addDays(l[0], 300), say = d => far ? dmy(d) : dmy(d).slice(0, 5);
     return !l.length ? 'Không còn kỳ nào.' : `Các kỳ tới: ${l.slice(0, 3).map(say).join(', ')}${l.length <= 3 ? ', rồi kết thúc.' : r.times || r.until ? `, … tới ${dmy(l.at(-1))}${l.length > 999 ? ' và sau đó' : ''}.` : ' và tiếp tục.'}`;
   };
   const start = { end: old?.times ? 'times' : old?.until ? 'until' : 'never', until: old?.until || '', left: old?.times ? Math.max(0, old.times - old.done) : '', next: old ? L.recurDate(old) : today(), rep: !old || (old.every === 1 && old.unit !== 'day') ? old?.unit || 'month' : 'other' };

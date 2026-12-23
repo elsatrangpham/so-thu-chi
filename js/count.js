@@ -34,6 +34,7 @@ export function countView() {
 }
 /** only: mở từ màn của một nguồn thì chỉ hỏi nguồn đó. Số đã đếm của nguồn khác trong ngày vẫn giữ nguyên khi lưu. */
 export function countForm(date, only) {
+  if (!srcs().length) return toast('Thêm nguồn tiền trước đã', 'Thêm', () => ACT.source({}));
   const f = { date: date || today() };
   const loadDate = () => { for (const s of srcs(true).filter(s => !isSaving(s))) f['v:' + s.id] = counts().find(c => c.date === f.date)?.items[s.id] ?? null; };
   loadDate();

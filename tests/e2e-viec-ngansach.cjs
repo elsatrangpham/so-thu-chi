@@ -21,34 +21,35 @@ const PIN = '246802', NEW = '975310', errs = [];
 
   async function budgets() {
     const { c, p, T, shot, toast } = await open();
+    const tapSave=async()=>{const k=T().locator('.kpad.up .done');if(await k.count()){await k.click();await p.waitForFunction(()=>!document.querySelector('.kpad.up'))}await T().locator('[data-act=save]').click()}; // bàn phím tiền đang che nút ở đáy thì bấm Xong trước, như người dùng
     await p.goto(BASE); await p.waitForSelector('text=Thêm nguồn tiền');
     await put(p, { sources: [{ id: 'tm', name: 'Tiền mặt', kind: 'cash', hidden: false, order: 1 }, { id: 'vcb', name: 'Vietcombank', kind: 'bank', hidden: false, order: 2 }], counts: [{ id: 'c', date: '2026-01-01', items: { tm: 9e7, vcb: 9e7 } }],
       budgets: [{ id: '*', amount: 5000000 }, { id: 'out-0', amount: 1000000 }], // kiểu cũ
       txns: [X('a', 300000, at(-20), 'out-0'), X('b', 300000, at(-10), 'out-0'), X('c1', 200000, at(-1), 'out-0'), X('d', 900000, '2026-11-10', 'out-0', 'vcb'), X('e', 400000, at(0), 'out-1', 'vcb'), X('x', 100000, at(-3), 'out-1')] });
     await p.reload(); await p.waitForSelector('.hero');
-    const home = await p.innerText('main'); assert(/Đã chi 80% hạn mức/.test(home), home); assert(/Tổng chi\s+Còn 3.700.000 đ/.test(home), home);
+    const home = await p.innerText('main'); assert(/Ăn uống\s+! Còn 200.000 đ/.test(home), home); assert(/Tổng chi\s+Còn 3.700.000 đ/.test(home), home);
     await p.locator('text=Ngân sách').first().scrollIntoViewIfNeeded(); await shot('ns-tongquan');
     await p.click('nav button[data-k=more]'); await p.click('main [data-act=budgets]');
-    let t = await T().innerText(); assert(t.includes('Tháng 12/2026') && t.includes('1.300.000 đ trên 5.000.000 đ') && t.includes('370.000 đ/ngày') && t.includes('20.000 đ/ngày') && !t.includes('Ước tính'), t); await shot('ns-ds');
+    let t = await T().innerText(); assert(t.includes('Tháng 12/2026') && t.includes('1.300.000 / 5.000.000 đ') && t.includes('Hôm nay, đã qua 22 trên 31 ngày') && t.includes('370.000 đ/ngày') && t.includes('20.000 đ/ngày') && !t.includes('Ước tính'), t); await shot('ns-ds');
     // sửa tháng này, lặp lại: tháng trước giữ nguyên
-    await T().locator('.row', { hasText: 'Ăn uống' }).click(); t = await T().innerText(); assert(t.includes('Còn 10 ngày, nên chi tối đa khoảng 20.000 đ mỗi ngày') && t.includes('Ước tính cả kỳ: khoảng 1.127.000 đ, vượt 127.000 đ'), t); assert(await T().locator('[data-f=repeat]').isChecked()); await shot('ns-sua');
-    await T().locator('[data-f=amount]').fill('2000000'); await T().locator('[data-act=save]').click(); await p.waitForFunction(() => document.querySelectorAll('dialog').length === 1);
-    const lim = async () => (await T().locator('.row', { hasText: 'Ăn uống' }).innerText()).match(/trên ([\d.]+)/)?.[1];
+    await T().locator('.row', { hasText: 'Ăn uống' }).click(); t = await T().innerText(); assert(t.includes('(80%), còn 200.000 đ') && t.includes('Còn 10 ngày, nên chi tối đa khoảng 20.000 đ mỗi ngày') && t.includes('Ước tính cả kỳ: khoảng 1.127.000 đ, vượt 127.000 đ'), t); assert(await T().locator('[data-f=repeat]').isChecked()); await shot('ns-sua');
+    await T().locator('[data-f=amount]').fill('2000000'); await tapSave(); await p.waitForFunction(() => document.querySelectorAll('dialog').length === 1);
+    const lim = async () => (await T().locator('.row', { hasText: 'Ăn uống' }).innerText()).match(/\/ ([\d.]+) đ/)?.[1];
     const go = n => T().locator(`[data-act=step][data-n="${n}"]`).click();
-    assert.equal(await lim(), '2.000.000'); await go(-1); assert.equal(await lim(), '1.000.000'); t = await T().innerText(); assert(t.includes('900.000 đ trên') && t.includes('Kỳ đã qua') && !t.includes('/ngày')); await shot('ns-ky-truoc');
+    assert.equal(await lim(), '2.000.000'); await go(-1); assert.equal(await lim(), '1.000.000'); t = await T().innerText(); assert(t.includes('900.000 / 1.000.000 đ') && t.includes('Kỳ đã qua') && !t.includes('/ngày')); await shot('ns-ky-truoc');
     await go(1); await go(1); assert.equal(await lim(), '2.000.000');
     // tháng 1 chỉ một kỳ
-    await T().locator('.row', { hasText: 'Ăn uống' }).click(); await T().locator('[data-f=amount]').fill('3000000'); await T().locator('[data-f=repeat]').click(); assert.equal(await T().locator('[data-f=amount]').inputValue(), '3.000.000'); assert((await T().innerText()).includes('Chỉ áp dụng cho Tháng 1/2027')); await T().locator('[data-act=save]').click(); await p.waitForTimeout(80);
+    await T().locator('.row', { hasText: 'Ăn uống' }).click(); await T().locator('[data-f=amount]').fill('3000000'); await T().locator('[data-f=repeat]').click(); assert.equal(await T().locator('[data-f=amount]').inputValue(), '3.000.000'); assert((await T().innerText()).includes('Chỉ áp dụng cho Tháng 1/2027')); await tapSave(); await p.waitForTimeout(80);
     assert.equal(await lim(), '3.000.000'); await go(1); assert.equal(await T().locator('.row', { hasText: 'Ăn uống' }).count(), 0); await go(-1); await go(-1); assert.equal(await lim(), '2.000.000');
     // trùng thì báo
-    await T().locator('.btn[data-act=budget]').click(); await T().locator('[data-f=cat]').selectOption('out-0'); await T().locator('[data-f=amount]').fill('5'); await T().locator('[data-act=save]').click(); await p.waitForTimeout(50); assert((await T().locator('.bad-in').innerText()).includes('Đã có ngân sách này'));
+    await T().locator('.btn[data-act=budget]').click(); await T().locator('[data-f=cat]').selectOption('out-0'); await T().locator('[data-f=amount]').fill('5'); await tapSave(); await p.waitForTimeout(50); assert((await T().locator('.bad-in').innerText()).includes('Đã có ngân sách này'));
     // thêm theo tuần, một nguồn
-    await T().locator('[data-f=src]').selectOption('vcb'); await T().locator('[data-f=unit]').selectOption('week'); await T().locator('[data-f=cat]').selectOption('*'); await T().locator('[data-f=amount]').fill('300000'); await shot('ns-them'); await over(p); await T().locator('[data-act=save]').click(); await p.waitForTimeout(80);
-    t = await T().innerText(); assert(t.includes('21/12/2026 đến 27/12/2026') && t.includes('Vietcombank') && t.includes('400.000 đ trên 300.000 đ') && /! Vượt\s+100.000/.test(t), t);
+    await T().locator('[data-f=src]').selectOption('vcb'); await T().locator('[data-f=unit]').selectOption('week'); await T().locator('[data-f=cat]').selectOption('*'); await T().locator('[data-f=amount]').fill('300000'); await shot('ns-them'); await over(p); await tapSave(); await p.waitForTimeout(80);
+    t = await T().innerText(); assert(t.includes('21/12/2026 đến 27/12/2026') && t.includes('Vietcombank') && t.includes('400.000 / 300.000 đ') && /! Vượt\s+100.000/.test(t), t);
     // tự chọn
-    await T().locator('.btn[data-act=budget]').click(); await T().locator('[data-f=cat]').selectOption('out-1'); await T().locator('[data-f=unit]').selectOption('custom'); await T().locator('[data-f=from]').fill('2026-12-30'); await T().locator('[data-f=to]').fill('2026-12-10'); await T().locator('[data-f=amount]').fill('700000'); await T().locator('[data-act=save]').click(); await p.waitForTimeout(50); assert((await T().locator('.bad-in').innerText()).includes('Ngày kết thúc'));
-    await T().locator('[data-f=from]').fill('2026-12-15'); await T().locator('[data-f=to]').fill('2027-01-05'); await T().locator('[data-act=save]').click(); await p.waitForTimeout(80); t = await T().innerText(); assert(t.includes('15/12/2026 đến 05/01/2027') && t.includes('500.000 đ trên 700.000 đ'), t);
-    for (const [u, cat] of [['quarter', 'out-2'], ['year', 'out-3']]) { await T().locator('.btn[data-act=budget]').click(); await T().locator('[data-f=cat]').selectOption(cat); await T().locator('[data-f=unit]').selectOption(u); await T().locator('[data-f=amount]').fill('9000000'); await T().locator('[data-act=save]').click(); await p.waitForTimeout(80); }
+    await T().locator('.btn[data-act=budget]').click(); await T().locator('[data-f=cat]').selectOption('out-1'); await T().locator('[data-f=unit]').selectOption('custom'); await T().locator('[data-f=from]').fill('2026-12-30'); await T().locator('[data-f=to]').fill('2026-12-10'); await T().locator('[data-f=amount]').fill('700000'); await tapSave(); await p.waitForTimeout(50); assert((await T().locator('.bad-in').innerText()).includes('Ngày kết thúc'));
+    await T().locator('[data-f=from]').fill('2026-12-15'); await T().locator('[data-f=to]').fill('2027-01-05'); await tapSave(); await p.waitForTimeout(80); t = await T().innerText(); assert(t.includes('15/12/2026 đến 05/01/2027') && t.includes('500.000 / 700.000 đ'), t);
+    for (const [u, cat] of [['quarter', 'out-2'], ['year', 'out-3']]) { await T().locator('.btn[data-act=budget]').click(); await T().locator('[data-f=cat]').selectOption(cat); await T().locator('[data-f=unit]').selectOption(u); await T().locator('[data-f=amount]').fill('9000000'); await tapSave(); await p.waitForTimeout(80); }
     await p.setViewportSize({ width: 320, height: 568 }); await over(p); await T().locator('[data-u=week]').click(); await p.waitForTimeout(6500 - 6400); await shot('ns-320'); await over(p); await p.setViewportSize({ width: 390, height: 664 });
     await p.emulateMedia({ colorScheme: 'dark' }); await T().locator('[data-u=month]').click(); await p.clock.runFor(7000); await shot('ns-toi'); await p.emulateMedia({ colorScheme: 'light' });
     // xoá từ kỳ này, hoàn tác, xoá hẳn

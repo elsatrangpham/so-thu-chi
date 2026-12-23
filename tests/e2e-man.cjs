@@ -28,7 +28,7 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
   assert.deepEqual((await p.locator('nav button').allInnerTexts()).map(s => s.trim().split(/[\n,]/)[0]), ['Tổng quan', 'Sổ', '', 'Báo cáo', 'Thêm']);
   await tab('report'); assert.equal(await n(), 0); assert.equal(await p.innerText('main h1'), 'Báo cáo'); assert.equal(await p.getAttribute('nav [data-k=report]', 'aria-current'), 'page');
   const sel = k => p.locator(`main select[data-f=${k}]`), opt = k => sel(k).locator('option:checked').innerText(), y = k => p.locator(k).first().evaluate(e => e.getBoundingClientRect().top + scrollY);
-  const at = [await y('.total'), await y('text=Chi vào đâu'), await y('.chart'), await y('text=Mức chi tiêu'), await y('.how')]; assert.deepEqual(at, [...at].sort((a, b) => a - b)); assert(at[1] < 480, 'nhóm chi phải ở màn đầu: ' + at[1]);
+  const at = [await y('.total'), await y('text=Chi vào đâu'), await y('.chart'), await y('text=Trung bình mỗi ngày'), await y('.how')]; assert.deepEqual(at, [...at].sort((a, b) => a - b)); assert(at[1] < 480, 'nhóm chi phải ở màn đầu: ' + at[1]);
   assert(!(await main()).includes('không gồm chuyển tiền')); await p.click('[data-act=repHow]'); assert((await main()).includes('không gồm chuyển tiền')); await shot('baocao-cachtinh'); await p.click('[data-act=repHow]');
   // giữ kỳ, nguồn, chỗ mở khi qua lại; đổi dữ liệu không mất kỳ
   await p.click('[data-act=repStep][data-n="-1"]'); assert.equal(await opt('pick'), 'Tháng 11/2026'); await sel('src').selectOption('nh'); await tab('book'); await tab('report'); assert.equal(await opt('pick'), 'Tháng 11/2026'); assert.equal(await opt('src'), 'Vietcombank');
