@@ -25,7 +25,7 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
 
   // ---- thanh dưới
   await seed(); const d0 = await db();
-  assert.deepEqual((await p.locator('nav button').allInnerTexts()).map(s => s.trim().split(/[\n,]/)[0]), ['Tổng quan', 'Sổ', '', 'Báo cáo', 'Thêm']);
+  assert.deepEqual((await p.locator('nav button').allInnerTexts()).map(s => s.trim().split(/[\n,]/)[0]), ['Tổng quan', 'Sổ', '', 'Báo cáo', 'Khác']);
   await tab('report'); assert.equal(await n(), 0); assert.equal(await p.innerText('main h1'), 'Báo cáo'); assert.equal(await p.getAttribute('nav [data-k=report]', 'aria-current'), 'page');
   const sel = k => p.locator(`main select[data-f=${k}]`), opt = k => sel(k).locator('option:checked').innerText(), y = k => p.locator(k).first().evaluate(e => e.getBoundingClientRect().top + scrollY);
   const at = [await y('.total'), await y('text=Chi vào đâu'), await y('.chart'), await y('text=Trung bình mỗi ngày'), await y('.how')]; assert.deepEqual(at, [...at].sort((a, b) => a - b)); assert(at[1] < 480, 'nhóm chi phải ở màn đầu: ' + at[1]);
@@ -59,7 +59,7 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
   // lần đếm không lệch gấp lại, mở ra vẫn sửa được, và giữ nguyên khi dữ liệu đổi
   assert.equal(await T().locator('details.past').count(), 2); assert.equal(await T().locator('details[open]').count(), 0); assert((await T().innerText()).includes('31/10/2026')); await T().locator('[data-act=past]').first().click(); await T().locator('[open] [data-act=recon]').first().waitFor();
   await T().locator('[data-act=recon]').first().click(); await T().locator('[data-act=keep]').click(); await w(); await T().locator('[data-act=close]').click(); assert.equal(await T().locator('details[open]').count(), 1); await T().locator('[open] [data-act=count]').click(); assert.equal(await T().locator('[data-f=date]').inputValue(), '2026-10-31'); await T().locator('[data-act=save]').click(); await w(200); assert.equal(await title(), 'Đếm tiền'); assert.equal(await n(), 1);
-  // từ Thêm, và đổi ngày đếm ngay trong đó; đếm hôm nay khi hạn là ngày khác
+  // từ tab Khác, và đổi ngày đếm ngay trong đó; đếm hôm nay khi hạn là ngày khác
   await seed(); await tab('more'); await p.click('main [data-act=counts]'); await T().locator('.btn.alt[data-act=count]').click(); assert.equal(await T().locator('[data-f=date]').inputValue(), '2026-12-23'); await T().locator('[data-act=close]').click(); await T().locator('[data-act=settings]').click(); assert.equal(await title(), 'Ngày đếm hằng tháng'); await close();
   // nhiều việc: 2 việc đầu và dòng còn lại, bấm thì hiện hết
   await seed({ backup: '2026-10-01', counts: [{ id: 'c2', date: '2026-11-10', items: { tm: 1 } }], recurring: [{ id: 'r', type: 'out', amount: 5, src: 'nh', cat: 'an', start: '2026-12-01', every: 1, unit: 'month', done: 0, note: '' }], txns: Array.from({ length: 20 }, (_, i) => ({ id: 'z' + i, t: 0, type: 'out', amount: 1, date: '2024-01-01', src: 'nh', cat: 'an', note: '', excl: false })), budgets: [{ id: 'an', amount: 1e5 }, { id: 'cf', amount: 1e5 }, { id: 'luong', amount: 1e5 }] });
@@ -67,13 +67,14 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
 
   // ---- Sổ
   await seed(); await tab('book'); t = await main(); assert(t.includes('Hôm nay, 23/12') && t.includes('Hôm qua, 22/12') && t.includes('Thứ Năm, 10/12')); assert.equal(t.split('cà phê').length, 1, 'ghi chú trùng tên nhóm thì ẩn');
-  assert(/Thứ Năm, 10\/12\s*Số dư [\d.]+ đ\s*Vay nợ −500.000 đ\n/.test(t), t); assert.equal(t.split('Vay nợ −').length, 2); const hs = await p.locator('#book .row').evaluateAll(l => l.map(e => e.getBoundingClientRect().height)); assert(Math.max(...hs) < 66, 'dòng phụ chỉ một hàng ' + hs);
-  await p.locator('main select[data-ch=filter]').selectOption('nh'); assert(/Chuyển tiền −200.000 đ/.test(await main())); await p.locator('main select[data-ch=filter]').selectOption(''); await p.locator('main select[data-ch=month]').selectOption('u:all'); assert((await main()).includes('Thứ Ba, 23/12/2025')); await p.click('text=Về xem theo tháng');
+  assert(!/Số dư [\d.]+ đ\s*Vay nợ/.test(t) && !t.includes('Vay nợ −'), t); assert.equal(await p.locator('#book .day small').count(), 0); assert.equal(await p.locator('.bal .n').count(), 2); const hs = await p.locator('#book .row').evaluateAll(l => l.map(e => e.getBoundingClientRect().height)); assert(Math.max(...hs) < 66, 'dòng phụ chỉ một hàng ' + hs);
+  const src = async v => { await p.click('[data-act=filterForm]'); await p.locator('dialog [data-f=src]').selectOption(v); await p.click('dialog .gobar [data-act=save]'); };
+  await src('nh'); assert(/Số dư [\d.]+ đ\s*[^\n]*Chuyển tiền −200.000 đ/.test(await main()), await main()); await p.click('.fil [data-k=src]'); await p.locator('main select[data-ch=month]').selectOption('u:all'); assert((await main()).includes('Thứ Ba, 23/12/2025')); await p.click('text=Về xem theo tháng');
   // lịch ẩn sẵn, app nhớ lựa chọn của người dùng
-  assert.equal(await p.locator('.cal').count(), 0); await p.click('text=Hiện lịch'); await p.waitForSelector('.cal'); await p.reload(); await tab('book'); await p.waitForSelector('.cal'); await p.click('text=Ẩn lịch'); await p.waitForFunction(() => !document.querySelector('.cal')); await p.reload(); await tab('book'); assert.equal(await p.locator('.cal').count(), 0); await p.click('text=Hiện lịch'); await p.waitForSelector('.cal');
+  assert.equal(await p.locator('.cal').count(), 0); await p.click('[aria-label="Hiện lịch"]'); await p.waitForSelector('.cal'); await p.reload(); await tab('book'); await p.waitForSelector('.cal'); await p.click('[aria-label="Ẩn lịch"]'); await p.waitForFunction(() => !document.querySelector('.cal')); await p.reload(); await tab('book'); assert.equal(await p.locator('.cal').count(), 0); await p.click('[aria-label="Hiện lịch"]'); await p.waitForSelector('.cal');
   for (const [W, H] of [[390, 664], [390, 844], [320, 568]]) for (const day of ['2026-12-10', '2026-12-23', '2026-12-28']) {
     await p.setViewportSize({ width: W, height: H }); await tab('book'); await p.locator(`.cal [data-date="${day}"]`).scrollIntoViewIfNeeded(); await p.click(`.cal [data-date="${day}"]`); await w(60);
-    const r = await p.evaluate(d => { const q = s => document.querySelector(s).getBoundingClientRect(), g = document.querySelector('#dayat').nextElementSibling.getBoundingClientRect(); return { bar: q('#tabs').top, head: q('#dayat').bottom, first: g.top, cell: q(`.cal [data-date="${d}"]`).top }; }, day);
+    const r = await p.evaluate(d => { const q = s => document.querySelector(s).getBoundingClientRect(), g = document.querySelector('#book .day')?.getBoundingClientRect(), e = document.querySelector('#book .empty')?.getBoundingClientRect(); return { bar: q('#tabs').top, head: (g || e).bottom, first: g ? g.bottom : e.top, cell: q(`.cal [data-date="${d}"]`).top }; }, day);
     assert(r.head <= r.bar && r.cell >= 0, JSON.stringify([W, H, day, r])); if (H > 600) assert(r.first + 60 < r.bar, JSON.stringify([W, H, day, r])); if (day === '2026-12-10') await shot(`lich-${W}-${H}`);
     await p.click('text=Xem cả tháng');
   }

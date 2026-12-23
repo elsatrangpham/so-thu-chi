@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S } from './db.js';
-import { esc, money, dmy, day, newest, sheet, today, amt, tint, txns, counts, srcs, totalSrcs, whyBalance, srcName, catName, U, field, opts, empty, inOut, toast, PAGES, ACT, render, listSheet } from './core.js';
+import { esc, hero, money, dmy, day, newest, sheet, today, amt, tint, txns, counts, srcs, totalSrcs, whyBalance, srcName, catName, U, field, opts, empty, inOut, toast, PAGES, ACT, render, listSheet } from './core.js';
 import { huge } from './book.js';
 
 const UNITS = [['day', 'Ngày'], ['week', 'Tuần'], ['month', 'Tháng'], ['quarter', 'Quý'], ['year', 'Năm'], ['all', 'Tất cả'], ['custom', 'Tự chọn']];
@@ -134,7 +134,7 @@ function catSheet(name, get) {
     view: () => {
       const l = get().sort(newest), sum = l.reduce((a, t) => a + t.amount, 0), avg = l.length > 1 ? sum / l.length : 0;
       const row = t => { const note = (t.note || '').trim(), own = note && note.toLowerCase() !== name.toLowerCase(), sub = [day(t.date), own && srcName(t.src), t.person && 'với ' + t.person].filter(Boolean); return `<button class="row" data-act="tx" data-id="${esc(t.id)}"><span class="grow"><b>${esc(own ? note : srcName(t.src))}</b><span class="sub line">${sub.map(esc).join(' · ')}</span></span>${tint(t.amount, t.type === 'in' ? 1 : -1)}</button>`; };
-      return `<div class="stack"><div class="card top"><p class="sub">${when}${src ? ' · ' + esc(src === '?' ? 'Chưa rõ nguồn' : srcName(src)) : ''}, ${l.length} khoản</p><p class="hero n">${money(sum)}</p>${avg ? `<p class="sub">Trung bình ${tidy(avg) === avg ? '' : 'khoảng '}${amt(tidy(avg))} mỗi khoản</p>` : ''}</div>
+      return `<div class="stack"><div class="card top"><p class="sub">${when}${src ? ' · ' + esc(src === '?' ? 'Chưa rõ nguồn' : srcName(src)) : ''}, ${l.length} khoản</p>${hero(money(sum))}${avg ? `<p class="sub">Trung bình ${tidy(avg) === avg ? '' : 'khoảng '}${amt(tidy(avg))} mỗi khoản</p>` : ''}</div>
         <div class="card list">${l.slice(0, limit).map(row).join('') || empty('Không có khoản nào.')}</div>${l.length > limit ? `<button class="btn alt" data-act="moreCat">Xem thêm ${Math.min(400, l.length - limit)} khoản</button>` : ''}</div>`;
     },
     acts: { moreCat: (_, me) => { limit += 400; me.draw(); } },

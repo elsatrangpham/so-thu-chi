@@ -7,8 +7,9 @@ const D = process.env.OUT || '/tmp/so-thu-chi-e2e/', BASE = process.env.BASE || 
   p.setDefaultTimeout(4000); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text())); p.on('request', r => r.url().startsWith(new URL(BASE).origin) || r.url().startsWith('data:') || errs.push('ra ngoài ' + r.url()));
   const T = () => p.locator('dialog').last(), main = async () => (await p.innerText('#page')).replace(/\u00a0/g, ' '), dlg = async () => (await T().innerText()).replace(/\u00a0/g, ' '), tab = k => p.click(`nav button[data-k=${k}]`), y = () => p.evaluate(() => scrollY), go = n => p.evaluate(n => scrollTo(0, n), n), close = () => T().locator('[data-act=close]').click();
   const shot = n => p.screenshot({ path: D + n + '.png' }), month = () => p.locator('select[data-ch=month] option:checked').innerText();
+  const src = async v => { await p.click('[data-act=filterForm]'); await T().locator('[data-f=src]').selectOption(v); await T().locator('.gobar [data-act=save]').click(); }, fil = () => p.locator('.fil button:not(.all) span').allInnerTexts();
   /** Chụp mọi khổ và kiểm không tràn ngang. */
-  const looks = async n => { const k = await y(); for (const [w, h, dark] of [[390, 844], [390, 664], [320, 568], [390, 844, true]]) { await p.setViewportSize({ width: w, height: h }); await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); assert(await p.evaluate(() => [document.documentElement, ...document.querySelectorAll('dialog')].every(e => e.scrollWidth <= innerWidth)), `${n} tràn ở ${w}`); const cut = await p.evaluate(() => [...document.querySelectorAll('.io>div,.bal>div,.net,.ends,.rep-read')].filter(x => x.offsetWidth && (x.scrollWidth > x.clientWidth + 1 || x.getBoundingClientRect().right > x.closest('.card,.head').getBoundingClientRect().right)).map(x => x.innerText)); assert.deepEqual(cut, [], `${n} ở ${w}`); await shot(`${n}-${w}x${h}${dark ? '-toi' : ''}`); } await p.setViewportSize({ width: 390, height: 844 }); await p.emulateMedia({ colorScheme: 'light' }); await go(k); };
+  const looks = async n => { const k = await y(); for (const [w, h, dark] of [[390, 844], [390, 664], [320, 568], [390, 844, true]]) { await p.setViewportSize({ width: w, height: h }); await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); assert(await p.evaluate(() => [document.documentElement, ...document.querySelectorAll('dialog')].every(e => e.scrollWidth <= innerWidth)), `${n} tràn ở ${w}`); const cut = await p.evaluate(() => [...document.querySelectorAll('.io>div,.bal>p,.net,.ends,.rep-read')].filter(x => x.offsetWidth && (x.scrollWidth > x.clientWidth + 1 || x.getBoundingClientRect().right > x.closest('.card,.head').getBoundingClientRect().right)).map(x => x.innerText)); assert.deepEqual(cut, [], `${n} ở ${w}`); await shot(`${n}-${w}x${h}${dark ? '-toi' : ''}`); } await p.setViewportSize({ width: 390, height: 844 }); await p.emulateMedia({ colorScheme: 'light' }); await go(k); };
   await p.clock.setFixedTime(new Date('2026-12-22T10:00:00')); await p.goto(BASE);
   const seed = (big = 1) => p.evaluate(async big => {
     const db = await import('./js/db.js'), L = await import('./js/logic.js'), C = await import('./js/core.js'); let n = 0;
@@ -30,15 +31,20 @@ const D = process.env.OUT || '/tmp/so-thu-chi-e2e/', BASE = process.env.BASE || 
 
   // Xem sổ luôn về tháng này, bỏ lọc; đang lọc thì thấy rõ
   await tab('book'); assert.equal(await p.locator('[data-act=nowMonth]').count(), 0);
-  await p.click('[data-act=month][data-n="-1"]'); await p.click('[data-act=month][data-n="-1"]'); await p.locator('select[data-ch=filter]').selectOption('vi'); await p.fill('#find', 'pho'); await p.fill('#find', '');
-  assert.equal(await month(), 'Tháng 10/2026'); assert(await p.locator('select[data-ch=filter].on').count()); await looks('so-loc');
+  // đầu màn Sổ gọn: thấy trọn ít nhất 5 khoản, đầu ngày một dòng, dòng khoản 56px, nút đủ chỗ chạm
+  const dau = await p.evaluate(() => { const r = e => e.getBoundingClientRect(), bar = r(document.querySelector('#tabs')).top, rows = [...document.querySelectorAll('#book .row')]; return { rows: rows.filter(e => r(e).bottom <= bar).length, h: Math.min(...rows.map(e => r(e).height)), day: Math.max(...[...document.querySelectorAll('#book .day')].map(e => r(e).height)), hit: Math.min(...[...document.querySelectorAll('.srcf button,.bookh button')].map(e => Math.min(r(e).width, r(e).height))) }; });
+  assert(dau.rows >= 5 && dau.h >= 55 && dau.h <= 58 && dau.day <= 40 && dau.hit >= 44, JSON.stringify(dau));
+  // màn khác mở Sổ của một nguồn thì lọc đúng nguồn đó, có thẻ để bỏ
+  await p.evaluate(async () => (await import('./js/core.js')).ACT.seeBook({ id: 'vi' })); assert.deepEqual(await fil(), ['Momo']); assert((await p.locator('#book .row .sub').allInnerTexts()).every(x => x.includes('Momo'))); assert(await p.locator('#book .day small').count()); await looks('so-nguon'); await p.click('.fil [data-k=src]'); assert.deepEqual(await fil(), []); assert.equal(await p.locator('#book .day small').count(), 0);
+  await p.click('[data-act=month][data-n="-1"]'); await p.click('[data-act=month][data-n="-1"]'); await src('vi'); await p.fill('#find', 'pho'); await p.fill('#find', '');
+  assert.equal(await month(), 'Tháng 10/2026'); assert.deepEqual(await fil(), ['Momo'], 'thẻ nguồn đang lọc'); await looks('so-loc');
   const inBook = id => p.evaluate(async id => (await import('./js/book.js')).inBook(id), id);
   assert.equal(await inBook('t0'), false); await p.evaluate(async () => (await import('./js/book.js')).showInBook('t0')); assert.equal(await month(), 'Tháng 12/2026'); assert.equal(await inBook('t0'), true); assert(await p.locator('#book [data-id=t0]').isVisible());
-  await p.click('[data-act=month][data-n="-1"]'); await p.locator('select[data-ch=filter]').selectOption('vi'); await p.click('[data-act=nowMonth]'); assert.equal(await month(), 'Tháng 12/2026'); assert.equal(await p.locator('select[data-ch=filter]').inputValue(), 'vi');
-  await p.click('[data-act=month][data-n="-1"]'); await tab('home'); await p.click('[data-act=seeBook]'); assert.equal(await month(), 'Tháng 12/2026'); assert.equal(await p.locator('select[data-ch=filter]').inputValue(), ''); assert.equal(await p.locator('select[data-ch=filter].on').count(), 0); assert.equal(await y(), 0);
+  await p.click('[data-act=month][data-n="-1"]'); await src('vi'); await p.click('[data-act=nowMonth]'); assert.equal(await month(), 'Tháng 12/2026'); assert.deepEqual(await fil(), ['Momo']);
+  await p.click('[data-act=month][data-n="-1"]'); await tab('home'); await p.click('[data-act=seeBook]'); assert.equal(await month(), 'Tháng 12/2026'); assert.deepEqual(await fil(), []); assert.equal(await p.locator('[data-act=filterForm][aria-pressed=true]').count(), 0); assert.equal(await y(), 0);
 
   // đầu ngày bám trên, nền đặc, nhớ chỗ cuộn
-  await looks('so'); await go(1500); const top = await p.evaluate(() => { const e = document.elementFromPoint(40, 6)?.closest('.day'); return e && { t: Math.round(e.getBoundingClientRect().top), s: e.innerText }; }); assert(top && top.t <= 0 && top.t > -80, JSON.stringify(top)); await looks('so-cuon');
+  await looks('so'); await go(1560); const top = await p.evaluate(() => { const e = document.elementFromPoint(40, 6)?.closest('.day'); return e && { t: Math.round(e.getBoundingClientRect().top), s: e.innerText }; }); assert(top && top.t <= 0 && top.t > -80, JSON.stringify(top)); await looks('so-cuon');
   await go(1500); await tab('report'); assert.equal(await y(), 0); await tab('book'); assert.equal(await y(), 1500); await tab('book'); assert.equal(await y(), 0);
 
   // tìm
@@ -68,7 +74,16 @@ const D = process.env.OUT || '/tmp/so-thu-chi-e2e/', BASE = process.env.BASE || 
 
   // số từ 1 tỷ, chi nhiều hơn thu, app trống
   await seed(1000); for (const k of ['home', 'book', 'report']) { await tab(k); await looks('ty-' + k); }
+  // tổng số dư từ 1 tỷ không chạm mép khung ở máy hẹp
+  await p.setViewportSize({ width: 320, height: 568 }); await tab('home'); assert(await p.evaluate(() => { const h = document.querySelector('.hero'), r = document.createRange(); r.selectNodeContents(h); return h.textContent.length > 14 && r.getBoundingClientRect().right <= h.closest('.card').getBoundingClientRect().right - 14; })); await p.setViewportSize({ width: 390, height: 844 }); await tab('report');
   await seed(); await p.evaluate(async () => { const { commit, S } = await import('./js/db.js'); await commit([...S.txns.values()].filter(t => t.type === 'in' && t.date > '2026-12').map(t => ['txns', 'del', t.id])); (await import('./js/core.js')).refresh(); }); t = await main(); assert(t.includes('Chi nhiều hơn thu') && !t.includes('Thu trừ chi')); await shot('baocao-am');
   await p.evaluate(async () => { const { all, replaceAll, STORES } = await import('./js/db.js'), e = {}; for (const s of ['txns', 'sources', 'cats', 'counts', 'budgets', 'recurring', 'meta']) e[s] = []; await replaceAll(e); (await import('./js/core.js')).refresh(); }); for (const k of ['home', 'book', 'report']) { await tab(k); await looks('trong-' + k); }
+  // app mới có nguồn mà chưa có khoản nào: có lối nhập số dư và thêm nguồn; ghi khoản đầu tiên rồi thì hết
+  const put = x => p.evaluate(async x => { const { all, replaceAll } = await import('./js/db.js'), e = {}; for (const s of ['txns', 'sources', 'cats', 'counts', 'budgets', 'recurring', 'meta']) e[s] = all(s); await replaceAll({ ...e, ...x }); (await import('./js/core.js')).refresh(); }, x);
+  await put({ sources: [{ id: 'tm', name: 'Tiền mặt', kind: 'cash', order: 0, hidden: false }] }); await tab('home'); t = await main(); assert(t.includes('Nhập số dư') && t.includes('Thêm nguồn khác') && !t.includes('Chọn ngày đếm'), t); await looks('moi-home');
+  await p.click('main [data-act=source]'); assert((await dlg()).includes('Thêm nguồn tiền')); await close(); await p.click('main [data-act=count]'); assert((await dlg()).includes('Nhập số đếm')); await close();
+  await put({ txns: [{ id: 'a', t: 1, type: 'out', amount: 1000, date: '2026-12-22', src: 'tm', cat: '', note: '', person: '', excl: false }] }); t = await main(); assert(!t.includes('Nhập số dư') && !t.includes('Thêm nguồn khác') && t.includes('Chọn ngày đếm'), t);
+  // tab cuối tên là Khác, tiêu đề và nút lùi cùng tên
+  await tab('more'); assert.equal(await p.innerText('main h1'), 'Khác'); await p.click('main [data-act=budgets]'); assert.equal(await T().locator('.goback').innerText(), 'Khác'); await close();
   assert.deepEqual(errs, []); console.log('e2e-xem đạt'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

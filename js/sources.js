@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, all, uid } from './db.js';
-import { $, esc, money, dmy, today, KIND, U, txns, counts, srcs, srcName, newest, toast, save, invert, ask, sheet, seg, moneyIn, field, empty, txRow, badge, ico, isSaving, ACT, at, dayPick } from './core.js';
+import { $, esc, hero, money, dmy, today, KIND, U, txns, counts, srcs, srcName, newest, toast, save, invert, ask, sheet, seg, moneyIn, field, empty, txRow, badge, ico, isSaving, ACT, at, dayPick } from './core.js';
 import { GLYPH, isIcon, srcIcon, guessSrc } from './icons.js';
 import { savingView, savingForm } from './savings.js';
 
@@ -59,7 +59,7 @@ export const srcView = id => isSaving(S.sources.get(id)) ? savingView(id) : shee
   view: () => {
     const b = L.balance(txns(), counts(), id, today()), l = txns().filter(t => t.src === id || t.dst === id).sort(newest), days = new Map();
     for (const t of l.slice(0, 30)) days.set(t.date, [...(days.get(t.date) || []), t]);
-    return `<div class="stack"><div class="card top"><p class="sub">${b ? `Số dư, tính từ lần đếm ${dmy(b.base.date)}` : 'Chưa đếm lần nào nên chưa tính được số dư'}</p><p class="hero n">${b ? money(b.amount) : 'Chưa rõ'}</p></div><div class="two"><button class="btn alt" data-act="count" data-src="${esc(id)}">Nhập số đếm</button><button class="btn alt" data-act="source" data-id="${esc(id)}">Sửa nguồn</button></div><div class="tight">${[...days].map(([d, l]) => `<section class="card list"><div class="day"><span>${L.dayHead(d, today())}</span></div>${l.map(t => txRow(t, false, id)).join('')}</section>`).join('') || `<div class="card">${empty('Chưa có khoản nào.')}</div>`}</div>${l.length > 30 ? `<button class="btn alt" data-act="seeBook" data-id="${esc(id)}">Xem đủ trong Sổ</button>` : ''}</div>`;
+    return `<div class="stack"><div class="card top"><p class="sub">${b ? `Số dư, tính từ lần đếm ${dmy(b.base.date)}` : 'Chưa đếm lần nào nên chưa tính được số dư'}</p>${hero(b ? money(b.amount) : 'Chưa rõ')}</div><div class="two"><button class="btn alt" data-act="count" data-src="${esc(id)}">Nhập số đếm</button><button class="btn alt" data-act="source" data-id="${esc(id)}">Sửa nguồn</button></div><div class="tight">${[...days].map(([d, l]) => `<section class="card list"><div class="day"><span>${L.dayHead(d, today())}</span></div>${l.map(t => txRow(t, false, id)).join('')}</section>`).join('') || `<div class="card">${empty('Chưa có khoản nào.')}</div>`}</div>${l.length > 30 ? `<button class="btn alt" data-act="seeBook" data-id="${esc(id)}">Xem đủ trong Sổ</button>` : ''}</div>`;
   },
 });
 export const sourcesView = () => sheet({ title: 'Sửa nguồn tiền', live: true, view: () => `<div class="stack"><div class="card list">${srcs(true).filter(s => !isSaving(s)).map(s => `<button class="row" data-act="source" data-id="${esc(s.id)}">${badge(srcIcon(s))}<span class="grow"><b>${esc(s.name)}</b><span class="sub">${KIND[s.kind] || ''}${s.hidden ? ' · đang ẩn' : ''}${s.noTotal ? ' · không tính vào tổng' : ''}</span></span><span class="chev"></span></button>`).join('') || empty('Chưa có nguồn nào.')}</div><button class="btn" data-act="source">Thêm nguồn tiền</button></div>` });

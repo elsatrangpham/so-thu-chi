@@ -29,7 +29,7 @@ function detail(st) {
   const l = [`Đã chi ${amt(st.used)} trên ${amt(st.limit)} (${Math.floor(st.used / st.limit * 100)}%), ${st.left < 0 ? 'vượt' : 'còn'} ${amt(Math.abs(st.left))}.`];
   if (st.perDay) l.push(`Còn ${st.daysLeft} ngày, nên chi tối đa khoảng ${amt(st.perDay)} mỗi ngày.`);
   if (st.estimate) l.push(`Ước tính cả kỳ: khoảng ${amt(st.estimate)}${st.estimate > st.limit && st.left >= 0 ? `, vượt ${amt(st.estimate - st.limit)}` : ''}.`);
-  return `<div class="card top tight">${l.map(x => `<p>${x}</p>`).join('')}${st.estimate ? '<details><summary>Cách ước tính</summary><p class="sub">Lấy số đã chi chia cho số ngày đã qua rồi nhân cả kỳ. Nếu có khoản lớn chỉ trả một lần, như tiền nhà, thì số thật thường thấp hơn.</p></details>' : ''}</div>`;
+  return `<div class="card tight">${l.map(x => `<p>${x}</p>`).join('')}${st.estimate ? '<details><summary>Cách ước tính</summary><p class="sub">Lấy số đã chi chia cho số ngày đã qua rồi nhân cả kỳ. Nếu có khoản lớn chỉ trả một lần, như tiền nhà, thì số thật thường thấp hơn.</p></details>' : ''}</div>`;
 }
 /** Khối ngắn ở Tổng quan: Tổng chi, hai ngân sách sát mức nhất và mọi ngân sách đã vượt. */
 export function budgetRows() {

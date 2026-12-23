@@ -20,7 +20,7 @@ assert((await p.innerText('.hero')).includes('26.650.000 đ'),await p.innerText(
 // nhóm mới
 ans='Thú cưng';await p.click('.add');await T().locator('[data-act=catAll]').click();await T().locator('[data-act=fresh]').click();await p.waitForTimeout(150);assert.equal(await T().locator('[data-act=catAll]').innerText(),'Thú cưng');await T().locator('[data-act=close]').click();await p.click('.ask [data-ask=yes]');
 // đếm
-await p.click('nav >> text=Thêm');await p.click('main [data-act=counts]');await T().locator('.btn[data-act=count]').first().click();
+await p.click('nav >> text=Khác');await p.click('main [data-act=counts]');await T().locator('.btn[data-act=count]').first().click();
 await T().locator('input[data-money]').nth(0).pressSequentially('2600000');await T().locator('input[data-money]').nth(1).pressSequentially('24000000');
 assert((await T().innerText()).includes('thiếu 50.000 đ'));await shot('3');await save();await p.waitForTimeout(100);await shot('4');
 assert((await T().innerText()).includes('Thiếu 50.000 đ'));assert((await T().innerText()).includes('Khớp'));
@@ -33,14 +33,14 @@ await T().locator('[data-act=missing]').click();await cat('Cà phê');await save
 const mk=(i)=>{const d=new Date();d.setMonth(d.getMonth()-(i%7));d.setDate(1+(i*7)%27);return vn(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`)};
 let csv='\uFEFFSTT;Ghi chú;Số tiền;Nhóm;Ví;Đơn vị tiền tệ;Ngày;Sự kiện;Không tính vào báo cáo\n';const G=['Ăn uống','Di chuyển','Hoá đơn & Tiện ích','Mua sắm','Lương'];
 for(let i=0;i<3000;i++)csv+=`${i+1};"ghi, chú ${i}";${i%5==4?'':'-'}${(i%90+10)}.000;${G[i%5]};Ví;₫;${mk(i)};;\n`;csv+='x;USD;5;Khác;Ví;USD;01/01/2026;;\n';fs.writeFileSync(D+'ml.csv',csv);
-await p.click('nav >> text=Thêm');
+await p.click('nav >> text=Khác');
 async function pick(sel,f){const [fc]=await Promise.all([p.waitForEvent('filechooser'),p.locator(sel).last().click()]);await fc.setFiles(f)}
 await pick('main [data-act=import]',D+'ml.csv');await T().waitFor();await shot('6');await T().locator('[data-act=next]').click();await shot('7');await T().locator('[data-act=next]').click();await shot('8');
 let x=await T().innerText();assert(/Sẽ nhập\s+3000/.test(x),x);assert(/Không nhập được\s+1/.test(x));
 let t0=Date.now();await T().locator('[data-act=go]').click();await p.waitForSelector('text=Đã nhập 3000');console.log('nhập ms',Date.now()-t0);await shot('9');
-await p.click('nav >> text=Thêm');await pick('main [data-act=import]',D+'ml.csv');await T().locator('[data-act=next]').click();await T().locator('[data-act=next]').click();assert(/bỏ qua\s+3000/.test(await T().innerText()));await T().locator('[data-act=close]').click();await p.click('.ask [data-ask=yes]');
+await p.click('nav >> text=Khác');await pick('main [data-act=import]',D+'ml.csv');await T().locator('[data-act=next]').click();await T().locator('[data-act=next]').click();assert(/bỏ qua\s+3000/.test(await T().innerText()));await T().locator('[data-act=close]').click();await p.click('.ask [data-ask=yes]');
 // báo cáo
-await p.click('nav >> text=Báo cáo');await shot('10');await p.locator('main [data-act=catTx]').first().click();await p.waitForTimeout(50);await T().locator('[data-act=close]').click();await p.click('nav >> text=Thêm');
+await p.click('nav >> text=Báo cáo');await shot('10');await p.locator('main [data-act=catTx]').first().click();await p.waitForTimeout(50);await T().locator('[data-act=close]').click();await p.click('nav >> text=Khác');
 // ngân sách, vay nợ, định kỳ, ngày đếm
 await p.click('main [data-act=budgets]');await T().locator('.btn[data-act=budget]').click();await T().locator('select[data-f=cat]').selectOption('*');await T().locator('[data-money]').fill('90000000');await save();await p.waitForTimeout(100);await T().locator('[data-act=close]').click();
 await p.click('main [data-act=debts]');await T().locator('[data-act=settle]').click();assert.equal(await T().locator('[data-f=amount]').inputValue(),'300.000');assert.equal(await T().locator('select[data-f=src]').inputValue(),'');await T().locator('select[data-f=src]').selectOption({label:'Tiền mặt'});await T().locator('[data-cnt] [data-v=yes]').click();await save();await p.waitForTimeout(150);assert(!(await T().innerText()).includes('An\n'));await T().locator('[data-act=close]').click();
@@ -49,17 +49,17 @@ await p.click('main [data-act=settings]');await T().locator('select').selectOpti
 // sao lưu rồi khôi phục
 const [dl]=await Promise.all([p.waitForEvent('download').catch(()=>null),p.click('main [data-act=backup]')]);await dl.saveAs(D+'bk.json');const bk=JSON.parse(fs.readFileSync(D+'bk.json'));
 await p.click('nav >> text=Tổng quan');const hero=await p.innerText('.hero');await shot('12');await p.screenshot({path:D+'12f.png',fullPage:true});
-await p.click('nav >> text=Thêm');await p.click('main [data-act=imports]');await T().locator('[data-act=undoImport]').click();await p.waitForTimeout(300);await T().locator('[data-act=close]').click();
+await p.click('nav >> text=Khác');await p.click('main [data-act=imports]');await T().locator('[data-act=undoImport]').click();await p.waitForTimeout(300);await T().locator('[data-act=close]').click();
 await pick('main [data-act=restore]',D+'bk.json');await T().locator('[data-act=swap]').click();await p.waitForSelector('text=Đã khôi phục');
 // offline
 await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForTimeout(300);await p.reload();await c.setOffline(true);await p.reload();await p.waitForSelector('.hero');assert.equal(await p.innerText('.hero'),hero);
 const over=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);assert(over<=0,'tràn '+over);await c.setOffline(false);
 // tìm
 await p.click('nav button[data-k=book]');await p.locator('#find').pressSequentially('pho');assert((await p.innerText('#book')).includes('<b>phở</b>'));
-await p.locator('#find').fill('');await p.click('text=Hiện lịch');await p.waitForSelector('.cal');await shot('cal1');await p.locator(`.cal [data-date="${iso(-5)}"]`).click();assert.equal(await p.locator('dialog').count(),0);assert((await p.innerText('#book')).includes('<b>phở</b>'));assert.equal(await p.locator('#book .day').count(),1);assert(/[−+]/.test(await p.innerText('#book .day .n')));await p.screenshot({path:D+'cal2.png',fullPage:false});
+await p.locator('#find').fill('');await p.click('[aria-label="Hiện lịch"]');await p.waitForSelector('.cal');await shot('cal1');await p.locator(`.cal [data-date="${iso(-5)}"]`).click();assert.equal(await p.locator('dialog').count(),0);assert((await p.innerText('#book')).includes('<b>phở</b>'));assert.equal(await p.locator('#book .day').count(),1);assert(/[−+]/.test(await p.innerText('#book .day .n')));await p.screenshot({path:D+'cal2.png',fullPage:false});
 await p.click('.add');assert.equal(await T().locator('[data-f=date]').inputValue(),iso(-5));await T().locator('[data-act=close]').click();
-await p.click('.caltog');await p.waitForSelector('text=Hiện lịch');assert.equal(await p.locator('.cal').count(),0);await p.evaluate(()=>scrollTo(0,0));await shot('cal4');await p.reload();await p.click('nav button[data-k=book]');await p.click('text=Hiện lịch');await p.waitForSelector('.cal');
-await p.locator(`.cal [data-date="${iso(-5)}"]`).click();await p.click('text=Xem cả tháng');assert(await p.locator('#book .day').count()>1);await p.locator(`.cal [data-date="${iso(-5)}"]`).click();await p.locator('.caltog').scrollIntoViewIfNeeded();await p.evaluate(()=>scrollTo(0,330));await shot('cal5');
+await p.click('[aria-label="Ẩn lịch"]');await p.waitForSelector('[aria-label="Hiện lịch"]');assert.equal(await p.locator('.cal').count(),0);await p.evaluate(()=>scrollTo(0,0));await shot('cal4');await p.reload();await p.click('nav button[data-k=book]');await p.click('[aria-label="Hiện lịch"]');await p.waitForSelector('.cal');
+await p.locator(`.cal [data-date="${iso(-5)}"]`).click();await p.click('text=Xem cả tháng');assert(await p.locator('#book .day').count()>1);await p.locator(`.cal [data-date="${iso(-5)}"]`).click();await p.locator('[data-act=calToggle]').scrollIntoViewIfNeeded();await p.evaluate(()=>scrollTo(0,330));await shot('cal5');
 const clip=()=>p.evaluate(()=>[...document.querySelectorAll('.cal small')].filter(x=>x.scrollWidth>x.parentElement.clientWidth).map(x=>x.innerText));assert.deepEqual(await clip(),[]);await p.setViewportSize({width:320,height:568});assert.deepEqual(await clip(),[]);await p.setViewportSize({width:390,height:664});
 await p.emulateMedia({colorScheme:'dark'});await shot('cal3');await p.emulateMedia({colorScheme:'dark'});await p.click('nav button[data-k=report]');await shot('13');
 await p.setViewportSize({width:320,height:568});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

@@ -25,7 +25,6 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-act]
 document.addEventListener('change', e => {
   const k = e.target.dataset.ch, v = e.target.value;
   if (k === 'month') pickPeriod(v);
-  if (k === 'filter') { U.filter = v; render(); }
   if (k === 'repMonth') { U.repMonth = v; sheets.at(-1).draw(); }
 });
 document.addEventListener('input', e => {
