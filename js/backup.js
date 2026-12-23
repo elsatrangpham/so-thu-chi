@@ -23,7 +23,7 @@ export async function backup() {
   for (const s of STORES) data[s] = all(s);
   data.meta = data.meta.filter(m => m.id !== 'restored'); // chỉ có nghĩa trên máy này
   if (!await give(`so-thu-chi-${today()}.json`, JSON.stringify(data), 'application/json') || !await save([setMeta('backup', today())])) return false;
-  toast('Đã tạo bản sao lưu. Giữ file này ở nơi an toàn.');
+  toast(['Đã tạo bản sao lưu', 'Giữ file này ở nơi an toàn']);
   return true;
 }
 export const isDate = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -97,7 +97,7 @@ const putBack = alone(async (d, keep = true) => {
     toast('Đã khôi phục', keep && 'Hoàn tác', () => undoRestore({ id }));
   } catch (e) {
     console.warn(e);
-    if (!keep) return toast(`Chưa khôi phục được: ${why(e)}. Dữ liệu đang có vẫn nguyên.`);
+    if (!keep) return toast([`Chưa khôi phục được: ${why(e)}`, 'Dữ liệu đang có vẫn nguyên']);
     await dropOld(id); // trả lại chỗ trống
     busy = false;
     if (await ask(`Chưa khôi phục được: ${why(e)}. Dữ liệu đang có vẫn nguyên. Thử lại mà không giữ bản cũ thì sẽ không hoàn tác được, nên hãy sao lưu trước.`, 'Thử lại', 'Dừng lại')) await putBack(d, false);
@@ -112,7 +112,7 @@ const undoRestore = alone(async ({ id }) => {
   if (!o || !STORES.every(s => Array.isArray(o.data[s]))) return toast('Dữ liệu cũ không còn trên máy');
   const touched = mark(now()) !== m.mark;
   if ((!id || touched) && !await ask(`Trả lại ${m.n ? m.n + ' khoản' : 'dữ liệu'} như trước khi khôi phục?${touched ? ' Những gì bạn ghi hoặc sửa sau khi khôi phục sẽ mất.' : ''}`, 'Trả lại', 'Thôi')) return;
-  try { await swapAll(o.data, () => meta('restored')?.id !== m.id); } catch (e) { console.warn(e); return toast(`Chưa hoàn tác được: ${why(e)}. Dữ liệu đang có vẫn nguyên.`); }
+  try { await swapAll(o.data, () => meta('restored')?.id !== m.id); } catch (e) { console.warn(e); return toast([`Chưa hoàn tác được: ${why(e)}`, 'Dữ liệu đang có vẫn nguyên']); }
   await dropOld(m.id);
   toast('Đã trả lại dữ liệu trước khi khôi phục');
 });

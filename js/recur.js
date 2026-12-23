@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, all, uid } from './db.js';
-import { $, esc, dmy, day, today, tint, dirOf, DEBT, UNIT, txns, srcs, srcName, label, toast, save, sheet, field, opts, seg, empty, badge, ACT, at } from './core.js';
+import { $, esc, dmy, day, today, tint, dirOf, DEBT, UNIT, txns, srcs, srcName, label, toast, save, sheet, field, opts, seg, empty, badge, ACT, at, dayPick } from './core.js';
 import { catIcon } from './icons.js';
 import { mustAsk } from './counted.js';
 import { txFields, txChange, txCheck, txForm, withField, countNote, clean } from './tx.js';
@@ -66,7 +66,7 @@ export function ruleForm(id) {
     change: (f, k, me, e) => { txChange(f, k, me, e); if (k === 'rep' && f.rep !== 'other') { f.every = 1; f.unit = f.rep; } if (['every', 'unit', 'next', 'until', 'left'].includes(k)) $('[data-ahead]', me.el).textContent = ahead(f); },
     f: { type: 'out', amount: null, src: '', dst: '', cat: '', person: '', note: '', every: 1, unit: 'month', paused: false, ...old, id: undefined, ...(old && !old.src ? { src: '?' } : {}), ...start, was: start },
     view: f => {
-      const next = field(old ? 'Kỳ tới' : 'Kỳ đầu tiên', `<input type="date" data-f="next" value="${esc(f.next)}">`), pays = f.type === 'collect' || f.type === 'repay', who = withField(f);
+      const next = dayPick('next', f.next, { name: old ? 'Kỳ tới' : 'Kỳ đầu tiên' }), pays = f.type === 'collect' || f.type === 'repay', who = withField(f);
       // Thu nợ, trả nợ mà đưa ngày vào txFields thì hiện cả số đang nợ, chỉ hợp với khoản ghi một lần.
       return `<div class="stack">${txFields(f, pays ? '' : next)}${pays ? next : ''}
       <div class="f"><span>Lặp lại mỗi</span>${seg('rep', f.rep, [['week', 'Tuần'], ['month', 'Tháng'], ['year', 'Năm'], ['other', 'Khác']])}${f.rep === 'other' ? `<div class="two pair2">${field('Cứ mỗi', `<input data-f="every" type="number" inputmode="numeric" min="1" max="99" value="${esc(f.every)}">`)}${field('Đơn vị', `<select data-f="unit">${opts(Object.entries(UNIT), f.unit)}</select>`)}</div>` : ''}<p class="sub" data-ahead aria-live="polite">${ahead(f)}</p></div>

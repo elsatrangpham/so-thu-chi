@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, uid, meta } from './db.js';
-import { $, esc, money, dmy, today, amt, txns, counts, srcs, isSaving, srcName, newest, toast, save, sheet, moneyIn, empty, txRow, sheets, ACT, listSheet, ask, at } from './core.js';
+import { $, esc, money, dmy, today, amt, txns, counts, srcs, isSaving, srcName, newest, toast, save, sheet, moneyIn, empty, txRow, sheets, ACT, listSheet, ask, at, day, dayPick } from './core.js';
 import { txForm } from './tx.js';
 import { onDay } from './counted.js';
 
@@ -54,13 +54,13 @@ export function countForm(date, only) {
   };
   const tally = me => { const l = list(), n = l.filter(s => f['v:' + s.id] != null).length; $('.gobar .btn', me.el).textContent = n && l.length > 1 ? `Lưu ${n} trên ${l.length} nguồn` : 'Lưu'; };
   const box = sheet({
-    title: 'Nhập số đếm', f, foot: true,
+    title: 'Nhập số đếm', f, foot: true, next: true,
     change: (f, k, me) => {
       if (k === 'date' && f.date) { loadDate(); $('#counts', me.el).innerHTML = rows(); }
       if (k.startsWith('v:')) { const id = k.slice(2), p = me.el.querySelector(`[data-line="${CSS.escape(id)}"]`); if (p) p.innerHTML = line(S.sources.get(id)); }
       tally(me);
     },
-    view: f => `<div class="stack"><label class="f cnt"><span>Ngày đếm</span><input type="date" data-f="date" max="${today()}" value="${esc(f.date)}"></label>
+    view: f => `<div class="stack">${dayPick('date', f.date, { name: 'Ngày đếm', max: today() })}
       <p class="sub">Nhập số cuối ngày.${only ? '' : ' Nguồn không đếm thì để trống.'} Thẻ đang nợ thì gõ dấu − trước.</p>
       <div id="counts" class="stack">${rows()}</div></div>`,
     acts: {
@@ -78,10 +78,10 @@ export function countForm(date, only) {
       if (!await save([['counts', 'put', { ...(old || { id: uid(), date: f.date }), items, at: Date.now() }]])) return false;
       const l = openDiffs().filter(x => x.c.date === f.date), n = l.length, one = l.find(x => x.s === only);
       // Chỉ đếm một nguồn thì mở thẳng chỗ lệch của nguồn đó.
-      if (only) return void setTimeout(() => { if (one) reconView({ id: one.c.id, src: only }); toast(`Đã lưu số đếm ngày ${dmy(f.date)}.${one ? '' : ` ${srcName(only)} không lệch.`}`); });
-      const due = dueCount(), rest = due ? ` Còn phải đếm: ${dueNames(due)}.` : '';
+      if (only) return void setTimeout(() => { if (one) reconView({ id: one.c.id, src: only }); toast([`Đã lưu số đếm ${day(f.date).toLowerCase()}`, one ? '' : `${srcName(only)} không lệch`]); });
+      const due = dueCount(), rest = due ? `Còn phải đếm: ${dueNames(due)}` : '';
       // Có chỗ lệch thì mở màn Đếm tiền để xử lý ngay, không thì về đúng màn vừa đứng.
-      setTimeout(() => { if (n) countView(); toast(`Đã lưu số đếm ngày ${dmy(f.date)}. ${n ? `${n} nguồn bị lệch.` : 'Không có nguồn nào lệch.'}${rest}`); });
+      setTimeout(() => { if (n) countView(); toast([`Đã lưu số đếm ${day(f.date).toLowerCase()}${rest ? `, ${n ? n + ' nguồn' : 'không'} lệch` : ''}`, rest || (n ? `${n} nguồn bị lệch` : 'Không có nguồn nào lệch')]); });
     },
   });
   tally(box);

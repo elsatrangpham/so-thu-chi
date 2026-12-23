@@ -9,7 +9,7 @@ const guess = f => guessCat(f.name);
 export function catForm(id, kind) {
   const c = S.cats.get(id) || { id: uid(), name: '', kind }, old = S.cats.get(id), sys = c.id.startsWith('adj-'), used = () => uses(c.id);
   sheet({
-    title: old ? 'Sửa nhóm' : kind === 'in' ? 'Thêm nhóm thu' : 'Thêm nhóm chi', f: { name: c.name, icon: c.icon || '' }, live: false,
+    title: old ? 'Sửa nhóm' : kind === 'in' ? 'Thêm nhóm thu' : 'Thêm nhóm chi', f: { name: c.name, icon: c.icon || '' }, foot: true,
     change: (f, k, me) => { if (k === 'name') iconLive(f, me, guess); },
     view: f => { const u = used(), n = u.txns.length + u.rules.length; return `<div class="stack">${field('Tên nhóm', `<input data-f="name" autocomplete="off" value="${esc(f.name)}">`)}${iconField(f, guess)}${!old ? '' : `<p class="sub">${useText(u)} đang dùng nhóm này.</p>${sys ? '' : `<button class="btn alt" data-act="merge">Gộp nhóm</button>${n ? '<p class="sub">Nhóm đang được dùng nên không xoá thẳng được. Gộp vào nhóm khác thì nhóm này mất, các khoản vẫn còn.</p>' : '<button class="btn bad" data-act="del">Xoá nhóm</button>'}`}`}</div>`; },
     acts: {
@@ -31,7 +31,7 @@ const useText = u => `${u.txns.length} khoản${u.rules.length ? ` và ${u.rules
 export function mergeForm(id, parent) {
   const c = S.cats.get(id), u = uses(id), hasBudget = budgetOpsForCat(id).length;
   sheet({
-    title: 'Gộp nhóm', f: { to: '' }, saveLabel: 'Gộp',
+    title: 'Gộp nhóm', f: { to: '' }, saveLabel: 'Gộp', foot: true,
     view: f => `<div class="stack"><div class="card list"><div class="row">${badge(catIcon(c))}<span class="grow"><b>${esc(c.name)}</b><span class="sub">${useText(u)}</span></span></div></div>
       ${field('Gộp vào nhóm', `<select data-f="to" data-re>${opts([['', 'Chọn nhóm'], ...cats(c.kind).filter(x => x.id !== id).map(x => [x.id, x.name])], f.to)}</select>`)}
       ${f.to ? `<div class="note plain">${useText(u)} sẽ chuyển sang <b>${esc(catName(f.to))}</b>. Nhóm ${esc(c.name)} sẽ mất khỏi danh sách.${hasBudget ? ' Ngân sách cũng chuyển sang. Nếu nhóm nhận đã có ngân sách cùng kỳ và cùng nguồn thì giữ hạn mức của nhóm nhận.' : ''}</div>` : ''}</div>`,

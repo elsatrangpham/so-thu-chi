@@ -39,7 +39,7 @@ export function countBox(f, old, mute) {
   const init = { ...f }, shown = new Set();
   const html = () => parts(f, after(), mute).map(p => {
     const verb = p.dir < 0 ? 'trừ' : 'cộng', k = key(f.date, p), n = p.c.items[p.id], a = pick(p);
-    return `<div class="note plain tight"><p>${said(`<b>${esc(srcName(p.id))}</b>`, f.date)} đã ${verb} khoản này chưa?</p>${seg(esc(k), a, [['yes', `Đã ${verb}`], ['no', `Chưa ${verb}`]])}${a ? `<p class="sub">${f[k] ? '' : 'Đã chọn như lần trước. '}${a === 'yes' ? `Số dư bạn nhập vẫn là <span class="n">${money(n)}</span>.` : p.by ? `Số dư bạn nhập sẽ thành <span class="n">${money(n + p.by)}</span>.` : ''}</p>` : ''}</div>`;
+    return `<div class="note plain tight"><p>${said(`<b>${esc(srcName(p.id))}</b>`, f.date)} đã ${verb} khoản này chưa?</p>${seg(esc(k), a, [['yes', `Đã ${verb}`], ['no', `Chưa ${verb}`]], `Số dư ${srcName(p.id)} đã ${verb} khoản này chưa`)}${a ? `<p class="sub">${f[k] ? '' : 'Đã chọn như lần trước. '}${a === 'yes' ? `Số dư bạn nhập vẫn là <span class="n">${money(n)}</span>.` : p.by ? `Số dư bạn nhập sẽ thành <span class="n">${money(n + p.by)}</span>.` : ''}</p>` : ''}</div>`;
   }).join('');
   return {
     html: () => `<div data-cnt class="tight">${html()}</div>`,

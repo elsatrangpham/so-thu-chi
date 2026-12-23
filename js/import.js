@@ -241,7 +241,7 @@ export function importSheet(name, text, data = C.parseCSV(text)) {
         ops.push(setMeta('imports', [...meta('imports', []), { id: batch, name, date: today(), n: list.length, ...(made.length && { srcs: made.map(x => x[2].id) }) }]));
         const n = list.length, ok = await save(ops);
         busy = false;
-        if (ok) { U.month = L.monthOf(list.map(t => t.date).sort().at(-1)); U.per = null; U.tab = 'book'; U.calDay = ''; me.close(); render(); toast(`Đã nhập ${n} khoản${made.length ? `, tạo ${made.length} nguồn tiền. Đếm tiền để có số dư.` : ''}`); }
+        if (ok) { U.month = L.monthOf(list.map(t => t.date).sort().at(-1)); U.per = null; U.tab = 'book'; U.calDay = ''; me.close(); render(); toast(made.length ? [`Đã nhập ${n} khoản, tạo ${made.length} nguồn tiền`, 'Đếm tiền để có số dư'] : `Đã nhập ${n} khoản`); }
       },
     },
   });

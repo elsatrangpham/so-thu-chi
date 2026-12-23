@@ -62,7 +62,7 @@ const PIN = '246802', NEW = '975310', errs = [];
     const pick = async f => { const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('main [data-act=restore]')]); await fc.setFiles(f); await p.click('[data-act=swap]'); };
     await p.click('nav button[data-k=more]'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('main [data-act=backup]')]); await dl.saveAs(D + 'ns-bk.json'); const bk = JSON.parse(fs.readFileSync(D + 'ns-bk.json'));
     fs.writeFileSync(D + 'ns-cu.json', JSON.stringify({ ...bk, budgets: [{ id: '*', amount: 777000 }] })); await pick(D + 'ns-cu.json'); await p.waitForSelector('text=Đã khôi phục'); assert.deepEqual(await get(p, 'budgets'), [{ id: '*', amount: 777000 }]);
-    await p.clock.runFor(7000); await pick(D + 'ns-bk.json'); await p.waitForSelector('text=Đã khôi phục'); assert.deepEqual(await get(p, 'budgets'), bk.budgets.sort((a, b) => a.id < b.id ? -1 : 1));
+    await p.clock.runFor(11000); await pick(D + 'ns-bk.json'); await p.waitForSelector('text=Đã khôi phục'); assert.deepEqual(await get(p, 'budgets'), bk.budgets.sort((a, b) => a.id < b.id ? -1 : 1));
     // 10.000 khoản, 10 ngân sách
     await put(p, { txns: Array.from({ length: 10000 }, (_, i) => X('z' + i, 1000, at(-(i % 700)), 'out-' + i % 9)) }); await p.reload(); await p.waitForSelector('nav button');
     const ms = await p.evaluate(async () => { const m = await import('./js/budget.js'), t = performance.now(); for (let i = 0; i < 10; i++) m.budgetRows(); return performance.now() - t; }); console.log('ngân sách, 10.000 khoản, 10 lần vẽ (đồng hồ giả):', ms);

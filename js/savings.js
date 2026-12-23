@@ -2,7 +2,7 @@
 import * as L from './logic.js';
 import * as V from './savings-logic.js';
 import { S, uid } from './db.js';
-import { $, esc, money, dmy, today, txns, counts, srcs, srcName, cats, newest, plain, toast, save, invert, ask, sheet, moneyIn, field, opts, seg, srcSelect, empty, txRow, badge, ACT, at } from './core.js';
+import { $, esc, money, dmy, today, txns, counts, srcs, srcName, cats, newest, plain, toast, save, invert, ask, sheet, moneyIn, field, opts, seg, srcSelect, empty, txRow, badge, ACT, at, dayPick } from './core.js';
 import { srcIcon, guessSrc } from './icons.js';
 import { iconField, iconLive, iconSheet, sameSource, usedBy } from './sources.js';
 
@@ -135,7 +135,7 @@ function moveForm(id, dir) {
   const box = sheet({
     title: dir > 0 ? 'Bỏ tiền vào' : 'Lấy tiền ra', foot: true, f: { amount: null, other: others.length === 1 ? others[0].id : '', date: today(), note: '' }, hints: () => L.amountHints(txns(), { type: 'xfer' }, today()),
     change: (f, k, me) => { if (['amount', 'other', 'date'].includes(k)) liveAsk(f, me, parts(f)); },
-    view: f => `<div class="stack"><div class="card top amount"><p class="sub">${esc(s.name)}, đang có <span class="n">${money(balanceOf(id))}</span></p>${moneyIn('amount', f.amount, { big: true })}</div>${field(dir > 0 ? 'Lấy từ nguồn' : 'Chuyển về nguồn', `<select data-f="other">${opts([['', 'Chọn nguồn tiền'], ...others.map(x => [x.id, x.name])], f.other)}</select>`)}${dateField('Ngày', 'date', f.date, `max="${today()}"`)}${askBox(f, parts(f))}${field('Ghi chú', `<input data-f="note" autocomplete="off" value="${esc(f.note)}">`)}</div>`,
+    view: f => `<div class="stack"><div class="card top amount"><p class="sub">${esc(s.name)}, đang có <span class="n">${money(balanceOf(id))}</span></p>${moneyIn('amount', f.amount, { big: true })}</div>${field(dir > 0 ? 'Lấy từ nguồn' : 'Chuyển về nguồn', `<select data-f="other">${opts([['', 'Chọn nguồn tiền'], ...others.map(x => [x.id, x.name])], f.other)}</select>`)}${dayPick('date', f.date, { max: today() })}${askBox(f, parts(f))}${field('Ghi chú', `<input data-f="note" autocomplete="off" value="${esc(f.note)}">`)}</div>`,
     save: async f => {
       if (!(f.amount > 0)) return at('amount', 'Nhập số tiền');
       if (!f.other) return at('other', 'Chọn nguồn tiền');
@@ -209,7 +209,7 @@ export function depForm(id) {
     },
     view: f => `<div class="stack">${field('Tên sổ', `<input data-f="name" autocomplete="off" placeholder="Ví dụ: Sổ 6 tháng Vietcombank" value="${esc(f.name)}">`)}
       ${shut ? `<p class="sub">Gửi <span class="n">${money(d0.principal)}</span> ngày ${dmy(d0.open)}, ${d0.from ? 'từ ' + esc(srcName(d0.from)) : 'đã gửi từ trước'}. Muốn sửa ba mục này thì mở lại sổ trước.</p>` : `<div class="f"><span>Số tiền gửi</span>${moneyIn('principal', f.principal, { name: 'Số tiền gửi' })}</div>
-      ${field('Lấy tiền từ', `<select data-f="from">${opts([['', 'Chọn nguồn tiền'], ...from.map(s => [s.id, s.name]), ['-', 'Đã gửi từ trước, không trừ nguồn nào']], f.from)}</select>`)}${dateField('Ngày gửi', 'open', f.open, `max="${today()}"`)}${askBox(asOf(f), parts(f), cs)}`}
+      ${field('Lấy tiền từ', `<select data-f="from">${opts([['', 'Chọn nguồn tiền'], ...from.map(s => [s.id, s.name]), ['-', 'Đã gửi từ trước, không trừ nguồn nào']], f.from)}</select>`)}${dayPick('open', f.open, { name: 'Ngày gửi', max: today() })}${askBox(asOf(f), parts(f), cs)}`}
       <div class="f"><span>Kỳ hạn</span><div class="chips terms" role="group" aria-label="Kỳ hạn">${V.TERMS.map(m => `<button type="button" data-act="set" data-k="term" data-v="${m}" aria-label="${m} tháng" aria-pressed="${V.termOf(f.open, f.due) === m}">${m} th</button>`).join('')}</div></div>${dateField('Ngày đáo hạn', 'due', f.due)}${field('Lãi suất, % một năm', `<input data-f="rate" inputmode="decimal" autocomplete="off" placeholder="Ví dụ: 5,5" value="${esc(f.rate)}">`)}<div class="card" data-est>${est(f)}</div>
       ${iconField(f, g0)}${noTotalBox(f)}${!old || shut ? '' : more() ? `<p class="sub">Sổ này có ${more()} khoản chuyển ngoài lần gửi đầu nên không xoá được. Xoá các khoản đó trước.</p>` : '<button class="btn bad" data-act="del">Xoá sổ</button>'}</div>`,
     acts: {
@@ -261,7 +261,7 @@ export function closeForm(id) {
     title: i.matured ? 'Tất toán' : 'Tất toán trước hạn', foot: true, saveLabel: 'Tất toán', f: { to: bank && !bank.hidden ? bank.id : '', date: i.matured ? d.due : today(), interest: i.matured ? i.interest : null, cat: laiCat?.id || '+' },
     change: (f, k, me) => { if (['interest', 'date', 'to'].includes(k)) { liveAsk(f, me, parts(f)); $('[data-sum]', me.el).innerHTML = sum(f); } },
     view: f => `<div class="stack"><h2>${esc(s.name)}</h2><div class="f"><span>Tiền lãi thật nhận</span>${moneyIn('interest', f.interest, { name: 'Tiền lãi thật nhận' })}</div><p class="sub">${i.matured ? 'Đang điền sẵn số ước tính, bạn sửa theo số ngân hàng trả.' : `Rút trước hạn thường được ít lãi hơn nhiều. Đợi tới ${dmy(d.due)} thì lãi dự kiến là ${money(i.interest)}. Không có lãi thì nhập 0.`}</p>
-      ${field('Tiền về nguồn', srcSelect('to', f.to, false))}${dateField('Ngày tất toán', 'date', f.date, `min="${d.open}" max="${today()}"`)}${askBox(f, parts(f))}${field('Nhóm thu của tiền lãi', `<select data-f="cat">${opts([...(laiCat ? [] : [['+', 'Tiền lãi (tạo nhóm mới)']]), ...cats('in').map(c => [c.id, c.name])], f.cat)}</select>`)}<div class="card"><table class="sum" data-sum>${sum(f)}</table></div></div>`,
+      ${field('Tiền về nguồn', srcSelect('to', f.to, false))}${dayPick('date', f.date, { name: 'Ngày tất toán', min: d.open, max: today() })}${askBox(f, parts(f))}${field('Nhóm thu của tiền lãi', `<select data-f="cat">${opts([...(laiCat ? [] : [['+', 'Tiền lãi (tạo nhóm mới)']]), ...cats('in').map(c => [c.id, c.name])], f.cat)}</select>`)}<div class="card"><table class="sum" data-sum>${sum(f)}</table></div></div>`,
     save: async f => {
       if (f.interest == null) return at('interest', 'Nhập tiền lãi thật nhận, không có thì nhập 0');
       if (!f.to) return at('to', 'Chọn nguồn nhận tiền');

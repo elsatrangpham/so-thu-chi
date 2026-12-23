@@ -104,7 +104,21 @@ const file = (n, d) => { fs.writeFileSync(D + n, JSON.stringify({ app: 'so-thu-c
     // chưa có nguồn: thông báo kèm nút thêm
     const q = await open(null); await q.act('count'); assert.equal(await q.n(), 0); await q.act('rule'); assert.equal(await q.n(), 0); await q.tap('#toast button'); assert.equal(await q.T().locator('.bar h2').innerText(), 'Thêm nguồn tiền'); await q.c.close();
   }
+  // đếm liền 8 nguồn bằng phím Tiếp: luôn thấy tên và số của ô đang gõ, đang gõ dở mà bấm Huỷ thì hỏi
+  async function keys() {
+    for (const [width, height] of [[390, 844], [320, 568]]) {
+      const names = ['Tiền mặt', 'Vietcombank', 'Techcombank tài khoản chung hai vợ chồng', 'Momo', 'ZaloPay', 'Thẻ tín dụng', 'Tài khoản chứng khoán', 'Két ở nhà'], { c, p, T, A, F, w, db, act, shot } = await open({ ...DATA, txns: [], counts: [{ id: 'k0', date: '2026-12-01', items: Object.fromEntries(names.map((_, i) => ['s' + i, 1e6])) }], sources: names.map((name, i) => ({ id: 's' + i, name, kind: 'cash', order: i, hidden: false })), recurring: [], budgets: [] });
+      await p.setViewportSize({ width, height }); await act('count'); await F('v:s0').click(); await w(250);
+      for (let i = 0; i < 8; i++) {
+        for (const k of [i + 1, '000', '000']) await T().locator(`.kpad [data-n="${k}"]`).click();
+        await w(60); const o = await p.evaluate(i => { const d = document.querySelector('dialog'), x = d.querySelector(`[data-f="v:s${i}"]`), top = d.querySelector('.bar').getBoundingClientRect().bottom, end = d.querySelector('.kpad').getBoundingClientRect().top, y = e => { const r = e.getBoundingClientRect(); return r.top >= top - 1 && r.bottom <= end + 1; }; return [document.activeElement === x, y(x), y(x.closest('.f').querySelector('span')), d.scrollWidth <= innerWidth, d.querySelectorAll('.kpad').length]; }, i);
+        assert.deepEqual(o, [true, true, true, true, 1], `${width}: ô ${i + 1} ${o}`); if (i === 2 || i === 7) await shot(`tiep-${width}-${i}`); const n = await T().locator('.kpad .next').count(); assert.equal(n, i < 7 ? 1 : 0); if (n) { await T().locator('.kpad .next').click(); await w(60); }
+      }
+      await T().locator('.kpad .done').click(); await w(300); assert.equal(await A('save').innerText(), 'Lưu 8 trên 8 nguồn'); await A('close').click(); assert((await p.innerText('.ask')).includes('Bỏ những gì vừa nhập')); await p.click('.ask [data-ask=no]'); await shot('tiep-' + width);
+      await T().locator('[data-day=date][data-by="-1"]').click(); await w(); assert.equal(await F('v:s3').inputValue(), ''); assert(await T().locator('[data-day=date][data-by="1"]').isEnabled()); await T().locator('[data-day=date][data-by="1"]').click(); assert(await T().locator('[data-day=date][data-by="1"]').isDisabled()); await F('v:s7').fill('5'); await w(60); if (await T().locator('.kpad.up').count()) await T().locator('.kpad .done').click(); await w(300); await A('save').click(); await w(200); assert.deepEqual((await db()).counts.find(c => c.date === NOW).items, { s7: 5 }); assert((await p.innerText('#toast')).includes('Đã lưu số đếm hôm nay')); await c.close();
+    }
+  }
   file('day.json', DATA);
-  const bad = []; await Promise.all([restore, broken, forms].map(f => f().then(() => console.log('đạt', f.name)).catch(e => { console.error('HỎNG', f.name, e); bad.push(f.name); })));
+  const bad = []; await Promise.all([restore, broken, forms, keys].map(f => f().then(() => console.log('đạt', f.name)).catch(e => { console.error('HỎNG', f.name, e); bad.push(f.name); })));
   assert.deepEqual(bad, []); assert.deepEqual(errs, []); assert.deepEqual(ext, []); console.log('e2e-phu đạt,', Math.round((Date.now() - t0) / 1000), 'giây'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

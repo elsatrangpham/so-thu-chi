@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, all, uid } from './db.js';
-import { $, esc, money, dmy, today, KIND, U, txns, counts, srcs, srcName, newest, toast, save, invert, ask, sheet, seg, moneyIn, field, empty, txRow, badge, ico, isSaving, ACT, at } from './core.js';
+import { $, esc, money, dmy, today, KIND, U, txns, counts, srcs, srcName, newest, toast, save, invert, ask, sheet, seg, moneyIn, field, empty, txRow, badge, ico, isSaving, ACT, at, dayPick } from './core.js';
 import { GLYPH, isIcon, srcIcon, guessSrc } from './icons.js';
 import { savingView, savingForm } from './savings.js';
 
@@ -27,7 +27,7 @@ export function sourceForm(id) {
     view: f => `<div class="stack">${field('Tên nguồn', `<input data-f="name" placeholder="Ví dụ: Tiền mặt, Vietcombank, Momo" value="${esc(f.name)}">`)}<div class="f kinds"><span>Loại</span>${seg('kind', f.kind, Object.entries({ ...KIND, ewallet: 'Ví' }))}</div>
       ${old ? '' : `<div class="f"><span>Số dư đang có</span>${moneyIn('amount', f.amount, { signed: true })}</div>
       <div class="f"><span>Số này đã gồm các khoản hôm nay chưa?</span>${seg('when', f.when, [['yes', 'Đã gồm'], ['no', 'Chưa'], ['other', 'Ngày khác']])}${TIP[f.when] ? `<p class="sub">${TIP[f.when]}</p>` : ''}</div>
-      ${f.when === 'other' ? field('Số này là cuối ngày', `<input type="date" data-f="date" max="${today()}" value="${esc(f.date)}">`) : ''}`}${iconField(f, srcGuess)}
+      ${f.when === 'other' ? dayPick('date', f.date, { name: 'Số này là cuối ngày', max: today() }) : ''}`}${iconField(f, srcGuess)}
       <div><label class="check"><input type="checkbox" data-f="noTotal" ${f.noTotal ? 'checked' : ''}>Không tính vào tổng số dư</label>
       ${old ? `<label class="check"><input type="checkbox" data-f="hidden" ${f.hidden ? 'checked' : ''}>Ẩn nguồn này (vẫn giữ lịch sử)</label></div>${used ? `<p class="sub">Có ${used} dùng nguồn này nên không xoá được. Ẩn đi thì lịch sử vẫn còn.</p>` : '<button class="btn bad" data-act="del">Xoá nguồn</button>'}` : '</div>'}</div>`,
     acts: { icon: (_, me) => iconSheet(me), del: async (_, me) => {
