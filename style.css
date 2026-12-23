@@ -260,9 +260,13 @@ dialog.foot.kp #toast{bottom:calc(var(--kph) + 12px)}
 /* số cũ sắp bị thay */
 .amt[data-old]::before{content:attr(data-old);content:attr(data-old) / "";position:absolute;z-index:1;right:31px;top:50%;transform:translateY(-50%);display:flex;justify-content:flex-end;box-sizing:border-box;max-width:calc(100% - 39px);overflow:hidden;padding:0 4px;border-radius:6px;background:var(--brand);color:var(--on);font:var(--of);line-height:1.25;font-variant-numeric:tabular-nums;pointer-events:none}
 .amt[data-old] input{caret-color:transparent}
-/* phím PIN to theo bề rộng và chiều cao máy */
-.pad{--k:min(20.5vw,84px,12.2dvh);max-width:none;gap:12px}.pad h2{font-size:22px}
-.dots{gap:22px;padding:10px 0 6px}.dots i{width:14px;height:14px}
-.keys{grid-template-columns:repeat(3,var(--k));gap:calc(var(--k)*.2) calc(var(--k)*.32)}
-.keys button{width:var(--k);height:var(--k);border-radius:50%;font-size:calc(var(--k)*.45)}.keys .word{font-size:17px}
-@media(max-height:600px){.keys{gap:8px 18px}.keys button{height:var(--k);border-radius:50%}.pad{gap:4px}.dots{padding:4px 0}}
+/* màn PIN theo số đo màn khoá iPhone: phím 20,6% bề ngang, khoảng cách ngang 0,265 và dọc 0,22 cỡ phím */
+.pad,.lockbox{--k:min(20.63vw,92px,12.2dvh)}
+.pad{max-width:none;gap:12px}.pad h2{font-size:22px;font-weight:400}
+.dots{gap:24px;padding:4px 0}.dots i{width:13px;height:13px}
+.keys{grid-template-columns:repeat(3,var(--k));gap:calc(var(--k)*.22) calc(var(--k)*.265)}
+.keys button{width:var(--k);height:var(--k);border-radius:50%;font-size:calc(var(--k)*.46)}.keys .word{font-size:17px}
+.lockbox:not(.left){align-content:start;padding-top:max(env(safe-area-inset-top) + 16px,min(14.5dvh,100dvh - 4.66*var(--k) - 290px))}
+.body .pad{margin-top:max(0px,min(4.6dvh,100dvh - 4.66*var(--k) - 340px))}
+@media(max-height:600px){.keys{gap:8px 18px}.keys button{height:var(--k);border-radius:50%}.pad{gap:4px}}
+@media(min-height:800px){.lockbox:not(.left){padding-top:max(env(safe-area-inset-top) + 16px,min(15.3dvh,100dvh - 4.66*var(--k) - 310px))}.dots{margin-top:-12px}.pad .msg{min-height:67px}}
