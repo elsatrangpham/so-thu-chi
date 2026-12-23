@@ -1,6 +1,6 @@
 // Đổi VERSION mỗi lần cập nhật app.
-const VERSION = 'so-thu-chi-v10';
-const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/backup.js', 'js/book.js', 'js/budget.js', 'js/cats.js', 'js/core.js', 'js/count.js', 'js/csv.js', 'js/db.js', 'js/debt.js', 'js/home.js', 'js/icons.js', 'js/import.js', 'js/limits.js', 'js/lock.js', 'js/lockstore.js', 'js/logic.js', 'js/more.js', 'js/recur.js', 'js/report.js', 'js/savings-logic.js', 'js/savings.js', 'js/settings.js', 'js/sources.js', 'js/tx.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'so-thu-chi-v11';
+const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/backup.js', 'js/book.js', 'js/budget.js', 'js/cats.js', 'js/core.js', 'js/count.js', 'js/counted.js', 'js/csv.js', 'js/db.js', 'js/debt.js', 'js/home.js', 'js/icons.js', 'js/import.js', 'js/keypad.js', 'js/limits.js', 'js/lock.js', 'js/lockstore.js', 'js/logic.js', 'js/more.js', 'js/recur.js', 'js/report.js', 'js/savings-logic.js', 'js/savings.js', 'js/settings.js', 'js/sources.js', 'js/tx.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('so-thu-chi-') && k !== VERSION) await caches.delete(k);

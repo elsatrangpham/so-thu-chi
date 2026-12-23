@@ -25,9 +25,11 @@ export function home() {
   else if (sv?.due.length) job('passbook', `${sv.due.length} sổ tiết kiệm đã đáo hạn`, '', 'savings');
   if (rules.length) job('recurring', `${rules.length} khoản định kỳ tới hạn`, '', 'recurring');
   if (list.length && !meta('countDay')) job('count', 'Chọn ngày đếm hằng tháng', '', 'settings');
-  if (n >= 20 && (!bk || L.addDays(bk, 30) < now)) job('save', bk ? `Sao lưu lần cuối ${dmy(bk)}` : 'Chưa sao lưu lần nào', 'Xoá app là mất dữ liệu', 'backup');
-  const rest = todo.length > 3 && !U.allJobs ? todo.splice(2).length : 0;
+  const save = n >= 20 && (!bk || L.addDays(bk, 30) < now); // nhắc sao lưu không bao giờ bị gấp
+  if (save) job('save', bk ? `Sao lưu lần cuối ${dmy(bk)}` : 'Chưa sao lưu lần nào', 'Xoá app là mất dữ liệu', 'backup');
+  const last = save ? todo.pop() : '', rest = todo.length + !!last > 3 && !U.allJobs ? todo.splice(last ? 1 : 2).length : 0;
   if (rest) todo.push(`<button class="row job" data-act="allJobs"><span class="grow">Còn ${rest} việc nữa</span><span class="chev"></span></button>`);
+  if (last) todo.push(last);
   const monthBox = `<div class="inner"><div class="head"><h2>${L.monthName(m)}</h2><button class="link" data-act="report" data-now="1">Báo cáo</button></div>${inOut(r)}</div>`, jobs = todo.length ? `<div class="card list">${todo.join('')}</div>` : '';
   if (list.length) out.push(`<section class="card top"><h1 class="sub">Tổng số dư</h1><p class="hero n">${money(total)}</p>${monthBox}</section>`, jobs);
   else out.push(jobs);
