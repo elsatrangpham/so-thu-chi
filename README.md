@@ -5,7 +5,7 @@ PWA ghi thu chi bằng tiếng Việt, chạy offline. Dữ liệu nằm trong I
 ## Đưa lên GitHub Pages
 Settings → Pages → Source: Deploy from a branch → `main`, `/ (root)` → Save.
 
-## Cách đối soát
+## Cách đếm tiền và so lệch
 - Số đếm là số **cuối ngày**. Phải có = mốc đếm trước + các khoản sau ngày đó, tới hết ngày đếm.
 - Lệch = đếm được − phải có. Kỳ sau luôn tính tiếp từ số đã đếm.
 - Khoản chưa rõ nguồn không ảnh hưởng số dư nguồn nào.

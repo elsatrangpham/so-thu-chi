@@ -417,4 +417,39 @@ test('sửa số đếm theo khoản: trả lại đúng dù bỏ theo thứ t�
   assert.deepEqual(go(E => V.takeBack(E, [{ date: D, src: 'b', by: 4, now: 9 }])), []); assert.equal(cs[0].items.b, 5); // bản ghi cũ của sổ tiết kiệm
   assert.equal(V.validCounted(undefined), true); assert.equal(V.validCounted([x, { date: D, src: 'a', by: 0 }]), true); assert.equal(V.validCounted([{ src: 'a' }]), false); assert.equal(V.validCounted({}), false);
   assert.equal(V.validAuto(undefined), true); assert.equal(V.validAuto(cs[0].auto), true); assert.equal(V.validAuto({ a: 5 }), false);
+
+});
+test('kỳ hạn tiết kiệm: cuối tháng, năm nhuận, đoán lại kỳ hạn', async () => {
+  const V = await import('../js/savings-logic.js');
+  assert.deepEqual(V.TERMS.map(m => V.dueAfter('2027-08-31', m)), ['2027-09-30', '2027-11-30', '2028-02-29', '2028-08-31', '2029-08-31']);
+  assert.equal(V.dueAfter('2028-02-29', 12), '2029-02-28'); assert.equal(V.dueAfter('2026-12-23', '6'), '2027-06-23');
+  assert.equal(V.dueAfter('', 6), ''); assert.equal(V.dueAfter('2026-12-23', ''), '');
+  for (const m of V.TERMS) assert.equal(V.termOf('2026-01-31', V.dueAfter('2026-01-31', m)), m);
+  assert.equal(V.termOf('2026-01-31', '2026-03-01'), null); assert.equal(V.termOf('2026-01-31', ''), null); assert.equal(V.termOf('', ''), null);
+});
+test('nhập CSV: khi nào cột được coi là chắc chắn', () => {
+  const H = ['Id', 'Ngày', 'Nhóm', 'Số tiền', 'Đơn vị tiền tệ', 'Ghi chú', 'Ví'], R = [['1', '15/12/2026', 'Ăn', '-1000', 'VND', '', 'A']], ok = (h, r = R, o = 'dmy') => C.columnsSure(h, r, C.guessColumns(h), o);
+  assert(ok(H)); assert(!ok(H, R, '')); assert(!ok(H, [])); assert(!ok(H, [['1', 'abc', 'Ăn', '-1000', 'VND', '', 'A']])); assert(!ok(H, [['1', '15/12/2026', 'Ăn', 'x', 'VND', '', 'A']]));
+  assert(!ok(H.with(3, 'Số tiền gốc'))); assert(!ok(H.with(5, 'Date'))); assert(!ok(H.with(2, 'Linh tinh')));
+});
+test('nhập CSV: nhóm nào phải hỏi lại', () => {
+  for (const n of ['Cho vay', 'Trả nợ', 'Vay mẹ', 'Nợ quán', 'Tiền chuyển đi', 'Rút tiền ATM', 'Chưa có nhóm', 'Loan']) assert(C.kindToCheck(n), n);
+  for (const n of ['Ăn uống', 'Lương', 'Nơ cài tóc'.replace('Nơ', 'Kẹp'), 'Note', 'Du lịch']) assert(!C.kindToCheck(n, { plus: 0, minus: 9 }), n);
+  assert(C.kindToCheck('Ăn uống', { plus: 1, minus: 9 }));
+});
+test('nhập lại file: tìm khoản cũ còn thiếu nguồn', () => {
+  const H = ['Ngày', 'Nhóm', 'Số tiền', 'Ví'], map = C.guessColumns(H), rows = [['15/12/2026', 'Ăn', '-1000', 'A'], ['15/12/2026', 'Ăn', '-1000', 'A'], ['16/12/2026', 'Ăn', '-2000', 'B'], ['17/12/2026', 'Ăn', '-3000', 'C']];
+  const run = (wallets, old) => C.build(rows, { map, order: 'dmy', kinds: {}, wallets, seen: new Set(old.map(t => t.key)) });
+  const old = run({}, []).txns.map((t, i) => ({ ...t, id: 'o' + i })); assert(old.every(t => t.src === null));
+  const got = (w, l = old) => C.missingSources(run(w, l).again, l).map(x => [x.t.id, x.src]);
+  assert.deepEqual(got({ A: 'a', B: '', C: 'skip' }), [['o0', 'a'], ['o1', 'a']]); assert.deepEqual(got({}), []);
+  assert.deepEqual(got({ A: 'a', B: 'b' }, old.map((t, i) => i ? t : { ...t, src: 'x' })), [['o1', 'a'], ['o2', 'b']]);
+});
+test('ngày viết ngắn không nhầm năm', () => {
+  const now = '2027-01-01', d = s => [L.shortDay(s, now), L.dayHead(s, now)];
+  assert.deepEqual(d(now), ['Hôm nay', 'Hôm nay, 01/01']);
+  assert.deepEqual(d('2026-12-31'), ['Hôm qua', 'Hôm qua, 31/12/2026']);
+  assert.deepEqual(d('2026-12-30'), ['30/12/2026', 'Thứ Tư, 30/12/2026']);
+  assert.deepEqual(d('2027-01-03'), ['03/01', 'Chủ Nhật, 03/01']);
+  assert.deepEqual(d('2028-01-01'), ['01/01/2028', 'Thứ Bảy, 01/01/2028']);
 });

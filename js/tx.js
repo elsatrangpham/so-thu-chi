@@ -37,7 +37,7 @@ export function loanOpts(f) {
     .sort((a, b) => (b.left > 0) - (a.left > 0) || (a.t.date < b.t.date ? 1 : -1))
     .map(({ t, left }) => [t.id, `${dmy(t.date)}: ${money(t.amount)}, ${left > 0 ? `còn ${money(left)}` : 'đã trả đủ'}${t.note ? ` (${t.note.slice(0, 30)})` : ''}`]);
 }
-const loanField = f => { const l = loanOpts(f); return l.length ? field(f.type === 'collect' ? 'Thu cho khoản đã cho vay' : 'Trả cho khoản đã vay', `<select data-f="loan">${opts([['', 'Chưa gắn khoản nào'], ...l], f.loan || '')}</select>`) : ''; };
+const loanField = f => { const l = loanOpts(f); return l.length ? field(f.type === 'collect' ? 'Thu cho khoản đã cho vay' : 'Trả cho khoản đã vay', `<select data-f="loan">${opts([['', 'Chưa rõ trả cho khoản nào'], ...l], f.loan || '')}</select>`) : ''; };
 const WHO = { lend: 'Cho ai vay', borrow: 'Vay của ai', collect: 'Ai trả', repay: 'Trả cho ai' };
 const pays = f => f.type === 'collect' || f.type === 'repay';
 const owes = (type, name, left) => type === 'collect' ? `${name} còn nợ ${money(left)}` : `Bạn còn nợ ${name} ${money(left)}`;
@@ -79,8 +79,8 @@ function tooMuch(t, old) {
   const p = L.owedBy(txns(), t.type, t.id).find(p => L.personKey({ person: p.name }) === L.personKey(t));
   const loan = t.loan && L.loansOf(txns().filter(x => x.id !== t.id), t.type === 'collect' ? 'lend' : 'borrow').loans.find(x => x.t.id === t.loan);
   if (!p) return t.type === 'collect' ? `${t.person} không còn nợ khoản nào. Vẫn lưu ${money(t.amount)}?` : `Bạn không còn nợ ${t.person}. Vẫn lưu ${money(t.amount)}?`;
-  if (t.amount > p.left) return `${owes(t.type, p.name, p.left)}. Khoản này nhiều hơn ${money(t.amount - p.left)}. Vẫn lưu?`;
-  return loan && t.amount > loan.left ? `Khoản vay đang gắn chỉ còn ${money(Math.max(0, loan.left))}. Khoản này nhiều hơn ${money(t.amount - Math.max(0, loan.left))}. Vẫn lưu?` : '';
+  if (t.amount > p.left) return `${owes(t.type, p.name, p.left)}. Số tiền đang ghi nhiều hơn ${money(t.amount - p.left)}. Vẫn lưu?`;
+  return loan && t.amount > loan.left ? `Khoản vay này chỉ còn ${money(Math.max(0, loan.left))}. Số tiền đang ghi nhiều hơn ${money(t.amount - Math.max(0, loan.left))}. Vẫn lưu?` : '';
 }
 export const clean = f => ({ type: f.type, amount: f.amount, src: f.src === '?' ? null : f.src, dst: f.type === 'xfer' ? f.dst : undefined, cat: f.type === 'in' || f.type === 'out' ? f.cat : undefined, person: f.type === 'xfer' ? undefined : f.person?.trim() || undefined, loan: L.linkOk(f, S.txns.get(f.loan)) ? f.loan : undefined, note: (f.note || '').trim() });
 /** Câu báo khi khoản nằm trước mốc đếm nên không đổi số dư, '' nếu không có gì cần báo. */
@@ -100,8 +100,8 @@ function relink(old, t) {
   if (!old || (t.type === old.type && L.personKey(t) === L.personKey(old))) return [];
   const l = linkedTo(old);
   if (!l.length) return [];
-  if (t.type === old.type) return confirm(`Có ${l.length} lần trả hoặc khoản định kỳ đang gắn với khoản này. Đổi tên ở những chỗ đó thành ${t.person} luôn?`) ? l.map(([s, x]) => [s, 'put', { ...x, person: t.person }]) : null;
-  return confirm(`Có ${l.length} lần trả hoặc khoản định kỳ đang gắn với khoản này. Đổi loại thì chúng sẽ thành chưa gắn khoản nào. Tiếp tục?`) ? l.map(([s, x]) => [s, 'put', { ...x, loan: undefined }]) : null;
+  if (t.type === old.type) return confirm(`Có ${l.length} lần trả hoặc khoản định kỳ đang trả cho khoản này. Đổi tên ở những chỗ đó thành ${t.person} luôn?`) ? l.map(([s, x]) => [s, 'put', { ...x, person: t.person }]) : null;
+  return confirm(`Có ${l.length} lần trả hoặc khoản định kỳ đang trả cho khoản này. Đổi loại thì chúng sẽ thành chưa rõ trả cho khoản nào. Tiếp tục?`) ? l.map(([s, x]) => [s, 'put', { ...x, loan: undefined }]) : null;
 }
 /** rule: đang ghi một kỳ của khoản định kỳ này, lưu thì chuyển luôn sang kỳ sau. */
 export function txForm(pre = {}, rule) {
@@ -132,7 +132,7 @@ export function txForm(pre = {}, rule) {
         const l = linkedTo(old), g = giveBack([S.txns.get(old.id) || old]), back = invert(g.ops);
         if (!await save([['txns', 'del', old.id], ...l.map(([s, x]) => [s, 'put', { ...x, loan: undefined }]), ...g.ops])) return;
         me.close();
-        toast((l.length ? `Đã xoá khoản. ${l.length} chỗ gắn với nó thành chưa gắn khoản nào.` : g.note ? 'Đã xoá khoản.' : 'Đã xoá khoản') + g.note, 'Hoàn tác', () => save([['txns', 'put', old], ...back, ...l.map(([s, x]) => [s, S[s].get(x.id)]).filter(([, x]) => x).map(([s, x]) => [s, 'put', { ...x, loan: old.id }])]));
+        toast((l.length ? `Đã xoá khoản. ${l.length} lần trả của nó thành chưa rõ trả cho khoản nào.` : g.note ? 'Đã xoá khoản.' : 'Đã xoá khoản') + g.note, 'Hoàn tác', () => save([['txns', 'put', old], ...back, ...l.map(([s, x]) => [s, S[s].get(x.id)]).filter(([, x]) => x).map(([s, x]) => [s, 'put', { ...x, loan: old.id }])]));
       },
     },
     save: async f => {

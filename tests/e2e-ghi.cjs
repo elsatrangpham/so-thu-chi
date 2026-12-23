@@ -37,11 +37,11 @@ const t=(id,type,amount,n,x={})=>['txns','put',{id,type,amount,date:iso(n),src:'
 await put([t('l1','lend',5000000,-90,{note:'sửa xe'}),t('l2','lend',2000000,-60),t('p1','collect',500000,-50),t('b1','borrow',900000,-40,{person:'Bình'}),t('z1','lend',100000,-40,{person:'Chi'}),t('z2','collect',100000,-30,{person:'chi'})]);
 const total=async()=>p.evaluate(async()=>{const L=await import(new URL('js/logic.js',document.baseURI)),{all}=await import(new URL('js/db.js',document.baseURI));return L.debts(all('txns')).find(x=>x.name.startsWith('An')).theyOwe});
 await p.click('nav button[data-k=more]');await p.click('main [data-act=debts]');let x=await T().innerText();assert(!x.includes('Lan'));assert(x.includes('6.500.000 đ'));assert(x.includes('Đã trả hết (1 người)'));await wide();await shot('vay-no');assert.deepEqual(await small(),[]);
-await act('person','[data-name="An"]').click();x=await T().innerText();assert.match(x,/Đã trừ 500.000 đ từ 1 lần trả chưa gắn/);
+await act('person','[data-name="An"]').click();x=await T().innerText();assert.match(x,/Đã trừ 500.000 đ từ 1 lần trả chưa rõ trả cho khoản nào/);
 await act('settle','[data-loan=l1]').click();assert.equal(await F('amount').inputValue(),'5.000.000');assert.equal(await F('person').inputValue(),'An');assert.equal(await F('loan').inputValue(),'l1');await wide();
 await F('person').fill('Bình');assert.equal(await F('loan').count(),0);await F('person').fill('an');assert.equal(await F('loan').inputValue(),'l1');await F('amount').fill('1500000');await save();
 assert.match(await T().innerText(),/Đã trả\s*1.500.000 đ/);assert.equal(await total(),5000000);
-await act('attach').click();await save();assert.match(await bad(),/Chọn khoản/);await F('loan').selectOption('l2');await save();x=await T().innerText();assert(!x.includes('chưa gắn')&&!x.includes('Chưa gắn khoản nào'));assert.equal(await total(),5000000);
+await act('attach').click();await save();assert.match(await bad(),/Chọn khoản/);await F('loan').selectOption('l2');await save();x=await T().innerText();assert(!x.includes('chưa rõ trả')&&!x.includes('Chưa rõ trả cho khoản nào'));assert.equal(await total(),5000000);
 await act('settle','[data-loan=l2]').click();assert.equal(await F('amount').inputValue(),'1.500.000');await F('amount').fill('1700000');await save();assert.match(await p.innerText('.ask'),/chỉ còn 1.500.000 đ/);await yes();assert.match(await T().innerText(),/Trả dư\s*200.000 đ/);await wide();await T().evaluate(e=>e.scrollTop=0);await shot('vay-no-an');assert.deepEqual(await small(),[]);
 await p.emulateMedia({colorScheme:'dark'});await shot('vay-no-an-toi');await p.emulateMedia({colorScheme:'light'});
 // đổi tên người ở khoản gốc: từ chối thì không đổi gì, đồng ý thì đổi cả lần trả
@@ -49,7 +49,7 @@ accept=false;await act('tx','[data-id=l1]').click();await F('person').fill('Anh 
 accept=true;await save();d=await db();assert.equal(d.txns.find(t=>t.id==='l1').person,'Anh Tư');assert.equal(d.txns.find(t=>t.loan==='l1').person,'Anh Tư');
 await close();await act('person','[data-name="Anh Tư"]').click();
 // đổi loại thì bỏ gắn; xoá thì bỏ gắn và hoàn tác được
-await act('tx','[data-id=l1]').click();await act('del').click();await p.waitForTimeout(120);d=await db();assert(!d.txns.some(t=>t.id==='l1'||t.loan==='l1'));assert.match(await T().innerText(),/Chưa có khoản gốc để gắn/);await p.click('#toast button');await p.waitForTimeout(120);d=await db();assert.equal(d.txns.filter(t=>t.loan==='l1').length,1);
+await act('tx','[data-id=l1]').click();await act('del').click();await p.waitForTimeout(120);d=await db();assert(!d.txns.some(t=>t.id==='l1'||t.loan==='l1'));assert.match(await T().innerText(),/Chưa có khoản vay nào để chọn/);await p.click('#toast button');await p.waitForTimeout(120);d=await db();assert.equal(d.txns.filter(t=>t.loan==='l1').length,1);
 await act('tx','[data-id=l1]').click();await T().locator('.seg >> text=Đi vay').click();await save();d=await db();assert.equal(d.txns.find(t=>t.id==='l1').type,'borrow');assert(!d.txns.some(t=>t.loan==='l1'));await close();
 // bấm từ người có đúng một khoản mở: chọn sẵn, nhìn thấy được
 await act('settle','[data-name="Bình"]').click();assert.equal(await F('loan').inputValue(),'b1');await close();await close();

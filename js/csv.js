@@ -134,6 +134,15 @@ export function guessColumns(head) {
   return map;
 }
 
+/** Mọi cột đã ghép đều trùng hẳn tên quen thuộc, không có hai cột giành nhau, và gần hết các dòng đọc được ngày với số tiền. */
+export function columnsSure(head, rows, map, order) {
+  const h = head.map(plain);
+  if (!order || !rows.length || ['date', 'amount', 'cat'].some(f => !(map[f] >= 0))) return false;
+  if (Object.keys(NAMES).some(f => map[f] >= 0 && (!NAMES[f].includes(h[map[f]]) || h.filter(x => NAMES[f].includes(x)).length > 1))) return false;
+  const ok = fn => rows.filter(fn).length >= rows.length * .95;
+  return ok(r => parseDate(r[map.date], order)) && ok(r => parseAmount(r[map.amount]) !== null);
+}
+
 const SCI = /^\d+([.,]\d+)?e[+-]?\d+$/;
 export function parseAmount(raw) {
   let s = String(raw ?? '').normalize('NFC').toLowerCase().replace(/vn[dđ]|₫|đồng|dong|[đd]/g, '').trim();
@@ -196,6 +205,8 @@ export function guessKind(name) {
   return null;
 }
 export const looksIncome = name => /^(luong|thuong|thu nhap|thu lai|tien lai|salary|bonus|income|award|interest|interest money|gifts? received|duoc tang|ban do|selling|other income|tien chuyen den|incoming transfer)/.test(plain(name));
+/** Nhóm cần bạn nhìn lại: vay nợ, chuyển tiền, tên dễ nhầm, hoặc có cả tiền vào lẫn tiền ra. */
+export const kindToCheck = (name, { plus = 0, minus = 0 } = {}) => !!guessKind(name) || (plus > 0 && minus > 0) || /(^|[^a-z])(vay|no|muon|loan|debt|lend|lent|borrow|repay\w*|chuyen|transfer|tra gop|so du|dieu chinh|balance|tiet kiem|saving\w*|rut tien|nap tien|withdraw\w*|chua co nhom)([^a-z]|$)/.test(plain(name));
 /** Nhóm chuyển tiền giữa các ví. */
 export const looksTransfer = name => /chuyen (tien|khoan)|tien chuyen|transfer/.test(plain(name));
 export const isVND = s => /^(|vnd|vnđ|đ|d|₫|dong|đồng|viet ?nam(ese)? dong)$/.test(String(s ?? '').normalize('NFC').trim().toLowerCase());
@@ -224,7 +235,7 @@ export function goodIds(ids) {
  * extra: [{ i, name }] các cột chép thêm vào ghi chú. seenIds: Map mã giao dịch -> khoản đã có.
  */
 export function build(rows, { map, order, kinds, wallets, seen = new Set(), seenIds = new Map(), lines = [], bad = new Map(), extra = [] }) {
-  const out = [], errors = [], issues = [], occ = new Map(), dupKeys = new Set(), dupIds = new Set();
+  const out = [], errors = [], issues = [], occ = new Map(), dupKeys = new Set(), dupIds = new Set(), again = [];
   let dup = 0, skipped = 0;
   const get = (r, f) => map[f] >= 0 ? (r[map[f]] ?? '').trim() : '';
   const useId = map.id >= 0 && goodIds(rows.map(r => get(r, 'id')));
@@ -253,9 +264,10 @@ export function build(rows, { map, order, kinds, wallets, seen = new Set(), seen
     const n = (occ.get(base) || 0) + 1; // hai dòng giống hệt nhau trong file vẫn giữ đủ hai
     occ.set(base, n);
     const key = base + '#' + n, ext = useId ? get(r, 'id') : '', amount = Math.abs(amt);
-    if (seen.has(key)) { dup++; dupKeys.add(key); return; }
+    const before = x => again.push({ ...x, src: wallets[wallet], dst: wallets[to] });
+    if (seen.has(key)) { dup++; dupKeys.add(key); before({ key }); return; }
     const same = ext && seenIds.get(ext);
-    if (same && same.date === date && same.amount === amount && (same.type === 'xfer' || dirOf(same) === dirOf({ type }))) { dup++; dupIds.add(ext); return; }
+    if (same && same.date === date && same.amount === amount && (same.type === 'xfer' || dirOf(same) === dirOf({ type }))) { dup++; dupIds.add(ext); before({ ext }); return; }
     const note = [raw, ...extra.map(c => [c.name, (r[c.i] ?? '').trim()]).filter(c => c[1]).map(c => c.join(': '))].filter(Boolean).join(' · ');
     const t = { type, amount, date, catName: cat, note, person: get(r, 'person'), src: wallets[wallet] || null, excl: k === 'excl' || YES.test(x), key, ...(ext && { ext }), line, wallet };
     if (type !== 'xfer') return out.push(t);
@@ -266,7 +278,15 @@ export function build(rows, { map, order, kinds, wallets, seen = new Set(), seen
     if (a !== 'skip') out.push({ ...half, type: 'out' });
     if (b !== 'skip') out.push({ ...half, type: 'in', src: b, wallet: to, key: key + '>' });
   });
-  return { txns: out, errors, issues, dup, dupKeys, dupIds, skipped };
+  return { txns: out, errors, issues, dup, dupKeys, dupIds, skipped, again };
+}
+/** Khoản đã nhập từ trước còn chưa rõ nguồn mà lần này ví của nó đã chọn nguồn. again: lấy từ build. Trả [{ t, src }]. */
+export function missingSources(again, existing) {
+  const keys = new Map(), ids = new Map(), res = [];
+  for (const t of existing) if (!t.src && t.type !== 'xfer') { if (t.key) keys.set(t.key, t); if (t.ext) ids.set(t.ext, t); }
+  const add = (t, src) => { if (t && src && src !== 'skip') res.push({ t, src }); };
+  for (const r of again) { if (r.key) { add(keys.get(r.key), r.src); add(keys.get(r.key + '>'), r.dst); } else add(ids.get(r.ext), r.src); }
+  return res;
 }
 
 /** Khoản giống điều chỉnh số dư: 'sure' (ghi chú gần như chỉ nói việc đó) | 'maybe' | null. */

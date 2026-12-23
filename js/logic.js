@@ -3,6 +3,13 @@ const p2 = n => String(n).padStart(2, '0');
 export const iso = d => `${String(d.getFullYear()).padStart(4, '0')}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 export const today = () => iso(new Date());
 export const dmy = s => s ? s.split('-').reverse().join('/') : '';
+/** Ngày viết ngắn cho danh sách: Hôm nay, Hôm qua, 21/12. Khác năm nay thì luôn kèm năm. */
+export const shortDay = (s, now) => s === now ? 'Hôm nay' : s === addDays(now, -1) ? 'Hôm qua' : s.slice(0, 4) === now.slice(0, 4) ? dmy(s).slice(0, 5) : dmy(s);
+/** Ngày kèm thứ cho đầu mỗi khung: Hôm nay, 23/12 hoặc Thứ Hai, 21/12. */
+export function dayHead(s, now) {
+  const [y, m, d] = s.split('-').map(Number), near = s === now || s === addDays(now, -1);
+  return `${near ? shortDay(s, now) : ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'][new Date(y, m - 1, d).getDay()]}, ${y === +now.slice(0, 4) ? dmy(s).slice(0, 5) : dmy(s)}`;
+}
 export const monthOf = s => s.slice(0, 7);
 export const monthName = m => `Tháng ${+m.slice(5, 7)}/${m.slice(0, 4)}`;
 export const daysIn = (y, m) => new Date(y, m, 0).getDate(); // m: 1-12

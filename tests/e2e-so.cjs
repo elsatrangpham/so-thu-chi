@@ -12,14 +12,14 @@ await p.evaluate(async()=>{const {commit}=await import('./js/db.js'),L=await imp
  t('out',50000,'2026-12-20','s0',{cat:'out-0',note:'Phở bò'});t('out',45000,'2026-12-20','s0',{cat:'out-1',note:'cà phê'});t('in',15000000,'2026-12-15','s1',{cat:'in-0'});t('xfer',1000000,'2026-12-16','s1',{dst:'s0'});
  t('lend',300000,'2026-12-17','s0',{person:'An'});t('collect',100000,'2026-12-18','s0',{person:'An',loan:'t4'});t('out',99000,'2026-12-03','s0',{cat:'out-4',excl:true});t('out',70000,'2026-12-24','s2',{cat:'out-0'});
  for(let i=0;i<10000;i++)t(i%10?'out':'in',(i%90+10)*1000,L.addDays('2026-11-29',-(i%1400)),null,{cat:i%10?'out-'+i%9:'in-0',note:'cũ '+i,imp:'x'});await commit(o);});
-await p.reload();await p.click('nav button[data-k=book]');
+await p.reload();await p.click('nav button[data-k=book]');assert.equal(await p.locator('.cal').count(),0,'lịch ẩn sẵn');await p.click('text=Hiện lịch');
 const T=()=>p.locator('dialog').last(),book=()=>p.innerText('#book'),shot=n=>p.screenshot({path:D+n+'.png'}),closed=()=>p.waitForFunction(()=>!document.querySelector('dialog')),save=async()=>{await T().locator('[data-act=save]').click();await closed();await p.waitForTimeout(60)},toast=()=>p.innerText('#toast'),n=async f=>(await p.evaluate(async()=>{const {S}=await import('./js/db.js');return [...S.txns.values()]})).filter(new Function('t','return '+f)).length;
 const per=v=>p.locator('select[data-ch=month]').selectOption(v),top=()=>p.evaluate(()=>scrollTo(0,0)),fits=async()=>{for(const w of [390,320]){await p.setViewportSize({width:w,height:664});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('dialog')].every(d=>d.scrollWidth<=innerWidth)),'tràn ở '+w)}await p.setViewportSize({width:390,height:664})};
 // mặc định: tháng, lịch, đầu kỳ, hôm nay
 assert.equal(await p.locator('select[data-ch=month] option:checked').innerText(),'Tháng 12/2026');
 let x=await book();assert(x.includes('Đầu kỳ')&&x.includes('22.000.000 đ'),x);// 2tr + 20tr
 // 10/12: 1,5+19+0,3 = 20,8tr; +15tr -300k +100k -95k = 35,505tr
-assert((await p.innerText('.bal')).includes('35.505.000 đ'),await p.innerText('.bal'));assert(x.includes('Momo 10/12/2026'));assert(/20\/12\/2026\s*Số dư 35\.505\.000 đ/.test(x),x);assert(/24\/12\/2026\s*Số dư 35\.435\.000 đ/.test(x));
+assert((await p.innerText('.bal')).includes('35.505.000 đ'),await p.innerText('.bal'));assert(x.includes('Momo 10/12/2026'));assert(/Chủ Nhật, 20\/12\s*Số dư 35\.505\.000 đ/.test(x),x);assert(/Thứ Năm, 24\/12\s*Số dư 35\.435\.000 đ/.test(x));
 await shot('so1');await fits();await p.setViewportSize({width:320,height:568});await shot('so1-320');await p.setViewportSize({width:390,height:664});
 await p.click('nav button[data-k=home]');assert((await p.innerText('.hero')).includes('35.505.000 đ'));await p.click('nav button[data-k=book]');
 // một nguồn

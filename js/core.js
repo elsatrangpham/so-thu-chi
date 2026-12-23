@@ -177,9 +177,13 @@ export function monthPick(m, act) {
   const l = []; for (let x = hi; x >= lo || x >= m; x = L.shiftMonth(x, -1)) l.push([x, L.monthName(x)]);
   return `<div class="month"><button data-act="${act}" data-n="-1" aria-label="Tháng trước">‹</button><select data-ch="${act}" aria-label="Chọn tháng">${opts(l, m)}</select><button data-act="${act}" data-n="1" aria-label="Tháng sau">›</button></div>`;
 }
-export function txRow(t, showDate) {
-  const where = t.type === 'xfer' ? `${srcName(t.src)} → ${srcName(t.dst)}` : srcName(t.src);
-  return `<button class="row" data-act="tx" data-id="${esc(t.id)}">${badge(t.type === 'xfer' ? 'xfer' : DEBT[t.type] ? 'debts' : catIcon(S.cats.get(t.cat)))}<span class="grow"><b>${esc(label(t))}</b><span class="sub">${showDate ? dmy(t.date) + ' · ' : ''}${esc(where)}${t.person && (t.type === 'in' || t.type === 'out') ? ' · với ' + esc(t.person) : ''}${t.note ? ' · ' + esc(t.note) : ''}${t.excl ? ' · không tính báo cáo' : ''}</span></span>${tint(t.amount, dirOf(t))}</button>`;
+/** Ngày viết ngắn trong danh sách. Chỗ cần đủ ngày tháng năm thì dùng dmy. */
+export const day = s => L.shortDay(s, today());
+/** at: đang ở trong màn của nguồn này nên không nhắc lại tên nó. */
+export function txRow(t, showDate, at) {
+  const name = label(t), note = (t.note || '').trim(), same = note.toLowerCase() === name.toLowerCase();
+  const sub = [showDate && day(t.date), t.type === 'xfer' ? `${srcName(t.src)} → ${srcName(t.dst)}` : t.src !== at && srcName(t.src), t.excl && 'không tính báo cáo', t.person && (t.type === 'in' || t.type === 'out') && 'với ' + t.person, !same && note].filter(Boolean);
+  return `<button class="row" data-act="tx" data-id="${esc(t.id)}">${badge(t.type === 'xfer' ? 'xfer' : DEBT[t.type] ? 'debts' : catIcon(S.cats.get(t.cat)))}<span class="grow"><b>${esc(name)}</b><span class="sub line${t.type === 'xfer' ? ' both' : ''}">${sub.map(esc).join(' · ')}</span></span>${tint(t.amount, dirOf(t))}</button>`;
 }
 
 /** Khung thu chi của một tháng, dùng ở Tổng quan, Sổ và Báo cáo. */
@@ -196,10 +200,12 @@ export const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] |
 export const badge = k => `<i class="badge gl">${ico(k)}</i>`;
 /** Mỗi file màn hình tự đăng ký: PAGES[tab] = hàm vẽ, ACT[tên] = xử lý data-act. */
 export const PAGES = {}, ACT = {};
+/** MARK[tab] trả true thì tab đó có chấm báo còn việc chờ. */
+export const MARK = {};
 export function render() {
   $('#page').innerHTML = `<div class="stack">${PAGES[U.tab]()}</div>`;
-  const b = (k, n) => `<button data-act="tab" data-k="${k}" ${U.tab === k ? 'aria-current="page"' : ''}><i>${ico(k)}</i>${n}</button>`;
-  $('#tabs').innerHTML = b('home', 'Tổng quan') + b('book', 'Sổ') + `<button class="add" data-act="add" aria-label="Ghi khoản mới">${ico('plus')}</button>` + b('count', 'Đối soát') + b('more', 'Thêm');
+  const b = (k, n, dot = MARK[k]?.()) => `<button data-act="tab" data-k="${k}" ${U.tab === k ? 'aria-current="page"' : ''}><i>${ico(k)}${dot ? '<u></u>' : ''}</i>${n}${dot ? '<span class="vh">, có việc chờ</span>' : ''}</button>`;
+  $('#tabs').innerHTML = b('home', 'Tổng quan') + b('book', 'Sổ') + `<button class="add" data-act="add" aria-label="Ghi khoản mới">${ico('plus')}</button>` + b('report', 'Báo cáo') + b('more', 'Thêm');
 }
 export const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 export const listSheet = (title, get) => sheet({ title, live: true, view: () => { const l = get().sort(newest); return `<div class="card list">${l.slice(0, 400).map(t => txRow(t, true)).join('') || empty('Không có khoản nào.')}</div>${l.length > 400 ? `<p class="sub">Đang hiện 400 trên ${l.length} khoản.</p>` : ''}`; } });

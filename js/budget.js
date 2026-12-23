@@ -20,16 +20,19 @@ function active(items, date) {
 function row({ b, p, name, st }, brief) {
   const tags = [brief && b.unit !== 'month' ? NOW[b.unit] || p.label : '', b.unit === 'custom' && !brief ? p.label : '', b.src ? srcName(b.src) : ''].filter(Boolean).map(esc).join(' · ');
   const pct = Math.floor(st.used / st.limit * 100), warn = st.level === 'over' ? 'over' : st.level === 'near' && st.current ? 'near' : '';
-  const tips = [];
-  if (warn === 'near') tips.push(`<b class="bwarn">! Đã chi ${pct}% hạn mức</b>`);
-  if (st.perDay) tips.push(brief ? `Nên chi tối đa ${amt(st.perDay)}/ngày` : `Còn ${st.daysLeft} ngày, nên chi tối đa khoảng ${amt(st.perDay)} mỗi ngày`);
-  if (!brief && st.estimate) tips.push(`Ước tính cả kỳ: khoảng ${amt(st.estimate)}${st.estimate > st.limit && st.left >= 0 ? `, vượt ${amt(st.estimate - st.limit)}` : ''}`);
-  return `<button class="row" data-act="budget" data-id="${esc(b.id)}" data-p="${p.from}"><span class="grow"><b>${esc(name)}</b>${tags ? `<span class="sub blk">${tags}</span>` : ''}<span class="sub">${amt(st.used)} trên ${amt(st.limit)}</span><span class="meter b ${warn}" style="display:block"><i style="width:${Math.min(100, pct)}%"></i></span>${(brief && tips.length ? [tips.join(' · ')] : tips).map(t => `<span class="sub blk tip">${t}</span>`).join('')}</span><span class="right sub ${st.level === 'over' ? 'over' : ''}">${st.level === 'over' ? '! Vượt' : 'Còn'}<br><span class="n">${money(Math.abs(st.left))}</span></span></button>`;
+  const left = `<span class="${warn}">${st.level === 'over' ? '! Vượt' : 'Còn'} ${amt(Math.abs(st.left))}</span>`;
+  return `<button class="row bud" data-act="budget" data-id="${esc(b.id)}" data-p="${p.from}"><span class="grow"><span class="ends"><b>${esc(name)}</b>${left}</span>${tags ? `<span class="sub blk">${tags}</span>` : ''}<span class="meter b ${warn}"><i style="width:${Math.min(100, pct)}%"></i></span>${brief ? '' : `<span class="ends sub"><span>${amt(st.used)} trên ${amt(st.limit)}</span>${st.perDay ? `<span>${amt(st.perDay)}/ngày</span>` : ''}</span>`}${warn === 'near' ? `<span class="sub blk"><b class="bwarn">! Đã chi ${pct}% hạn mức</b></span>` : ''}</span></button>`;
 }
-/** Khối ngắn ở Tổng quan: tối đa 4 dòng, Tổng chi trước rồi tới ngân sách đã dùng nhiều nhất. */
+/** Phần chi tiết hiện khi mở một ngân sách. */
+function detail(st) {
+  const l = [`Đã chi ${amt(st.used)} trên ${amt(st.limit)}, ${st.left < 0 ? 'vượt' : 'còn'} ${amt(Math.abs(st.left))}.`];
+  if (st.perDay) l.push(`Còn ${st.daysLeft} ngày, nên chi tối đa khoảng ${amt(st.perDay)} mỗi ngày.`);
+  if (st.estimate) l.push(`Ước tính cả kỳ: khoảng ${amt(st.estimate)}${st.estimate > st.limit && st.left >= 0 ? `, vượt ${amt(st.estimate - st.limit)}` : ''}.`);
+  return `<div class="card top tight">${l.map(x => `<p>${x}</p>`).join('')}${st.estimate ? '<details><summary>Cách ước tính</summary><p class="sub">Lấy số đã chi chia cho số ngày đã qua rồi nhân cả kỳ. Nếu có khoản lớn chỉ trả một lần, như tiền nhà, thì số thật thường thấp hơn.</p></details>' : ''}</div>`;
+}
+/** Khối ngắn ở Tổng quan: Tổng chi, hai ngân sách sát mức nhất và mọi ngân sách đã vượt. */
 export function budgetRows() {
-  const l = active(list(), today()).sort((a, b) => (b.b.cat === '*') - (a.b.cat === '*') || b.st.used / b.st.limit - a.st.used / a.st.limit), more = l.length - 4;
-  return l.slice(0, 4).map(x => row(x, true)).join('') + (more > 0 ? `<button class="row" data-act="budgets"><span class="grow">Xem ${more} ngân sách khác</span><span class="chev"></span></button>` : '');
+  return active(list(), today()).sort((a, b) => (b.b.cat === '*') - (a.b.cat === '*') || b.st.used / b.st.limit - a.st.used / a.st.limit).filter((x, i) => i < 3 || x.st.level === 'over').map(x => row(x, true)).join('');
 }
 
 export function budgetsView(unit) {
@@ -44,7 +47,7 @@ export function budgetsView(unit) {
       return `<div class="stack">${units.length > 1 ? `<div class="seg units" role="group" aria-label="Loại kỳ">${units.map(u => `<button data-act="unit" data-u="${u}" aria-pressed="${u === v.unit}">${B.UNITS[u]}</button>`).join('')}</div>` : ''}
         ${custom ? '' : `<div><div class="month per"><button data-act="step" data-n="-1" aria-label="Kỳ trước">‹</button><b>${p.label}</b><button data-act="step" data-n="1" aria-label="Kỳ sau">›</button></div>${here ? '' : `<div class="head"><p class="sub">${p.to < today() ? 'Kỳ đã qua' : 'Kỳ chưa tới'}</p><button class="link" data-act="back">Về ${NOW[v.unit].toLowerCase()}</button></div>`}</div>`}
         ${l.length ? `<div class="card list">${l.map(x => row(x)).join('')}</div>` : `<div class="card empty">${bs.length ? 'Kỳ này không có ngân sách.' : 'Chưa có ngân sách. Đặt hạn mức chi để app báo khi gần chạm và khi vượt.'}</div>`}
-        <button class="btn" data-act="budget">Thêm ngân sách</button>${l.some(x => x.st.estimate) ? '<p class="sub">Ước tính lấy số đã chi chia cho số ngày đã qua rồi nhân cả kỳ, nên chỉ để tham khảo.</p>' : ''}</div>`;
+        <button class="btn" data-act="budget">Thêm ngân sách</button></div>`;
     },
     acts: {
       unit: (d, me) => { v.unit = d.u; v.at = today(); me.draw(); },
@@ -71,7 +74,7 @@ export function budgetForm(id, on, unit = 'month', done) {
   const remove = async (next, me) => { if (await save([next ? ['budgets', 'put', next] : ['budgets', 'del', id]])) { me.close(); toast(next ? 'Đã xoá ngân sách từ kỳ này' : 'Đã xoá ngân sách', 'Hoàn tác', () => save([['budgets', 'put', raw]])); } };
   sheet({
     title: old ? 'Sửa ngân sách' : 'Thêm ngân sách', f, hints: () => [...new Set(list().flatMap(b => b.steps.map(s => s.amount)).filter(n => n > 0).reverse())].slice(0, 8),
-    view: f => `<div class="stack">${old ? `<div><h2>${esc(name(old))}</h2><p class="sub">${esc(p0.label)} · ${old.src ? esc(srcName(old.src)) : 'Mọi nguồn tiền'}</p></div>`
+    view: f => `<div class="stack">${old ? `<div><h2>${esc(name(old))}</h2><p class="sub">${esc(p0.label)} · ${old.src ? esc(srcName(old.src)) : 'Mọi nguồn tiền'}</p></div>${cur ? detail(B.budgetStatus(old, p0, cur.amount, txns(), today())) : ''}`
       : field('Khoản chi cần theo dõi', `<select data-f="cat" data-re>${opts([['', 'Chọn nhóm'], ['*', 'Tổng chi'], ...cats('out').map(c => [c.id, c.name])], f.cat)}</select>`)
       + field('Nguồn tiền', `<select data-f="src" data-re>${opts([['', 'Mọi nguồn tiền'], ...srcs().map(s => [s.id, s.name])], f.src)}</select>`)
       + (f.src ? '<p class="sub">Chỉ tính khoản chi từ nguồn này. Khoản chưa rõ nguồn không được tính.</p>' : '')

@@ -8,6 +8,11 @@ export function parseRate(s) {
 }
 export const rateText = r => String(r ?? '').replace('.', ',');
 export const daysBetween = (a, b) => L.periodDays({ from: a, to: b }) - 1;
+export const TERMS = [1, 3, 6, 12, 24];
+/** Ngày đáo hạn sau số tháng đã chọn. Gửi ngày 31 mà tháng đáo hạn ngắn hơn thì lấy ngày cuối tháng. */
+export const dueAfter = (open, months) => day(open) && +months > 0 ? L.addMonths(open, +months) : '';
+/** Kỳ hạn khớp với hai ngày, null nếu không khớp kỳ nào. */
+export const termOf = (open, due) => TERMS.find(m => due && dueAfter(open, m) === due) ?? null;
 /** Lãi đơn trả cuối kỳ: gốc × lãi suất năm × số ngày thật / 365, làm tròn tới đồng. */
 export const interest = (principal, rate, from, to) => Math.round(principal * (Math.round(rate * 1000) * Math.max(0, daysBetween(from, to))) / 36500000);
 export function depositInfo(d, now) {

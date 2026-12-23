@@ -31,8 +31,8 @@ function countAsk(f, parts, cs) {
   if (!f.date || f.date > today()) return '';
   return parts.filter(p => p.id && S.sources.has(p.id)).map(p => {
     const c = sameDay(f.date, p.id, cs), l = later(f.date, p.id), n = esc(srcName(p.id)), k = 'c:' + p.id, verb = p.by < 0 ? 'trừ' : 'cộng';
-    if (!c && !l) return L.balance(txns(), counts(), p.id, today()) ? '' : `<p class="sub">${n} chưa có mốc đếm nên chưa tính được số dư.</p>`;
-    return `<div class="note plain tight">${c ? `<p>Số cuối ngày ${dmy(c.date)} của ${n} đang là <b class="n">${money(c.items[p.id])}</b>. Số này đã ${verb} khoản này chưa?</p>${seg(k, f[k], [['yes', `Đã ${verb}`], ['no', `Chưa ${verb}`]])}${f[k] === 'no' && p.by ? `<p>App sẽ sửa số đó thành <b class="n">${money(c.items[p.id] + p.by)}</b>.</p>` : ''}` : ''}${l ? `<p>Số dư ${n} không đổi, vì số đếm ngày ${dmy(l.date)} đã gồm khoản này. Khoản này chỉ tính vào đối soát.</p>` : ''}</div>`;
+    if (!c && !l) return L.balance(txns(), counts(), p.id, today()) ? '' : `<p class="sub">${n} chưa đếm lần nào nên chưa tính được số dư.</p>`;
+    return `<div class="note plain tight">${c ? `<p>Số cuối ngày ${dmy(c.date)} của ${n} đang là <b class="n">${money(c.items[p.id])}</b>. Số này đã ${verb} khoản này chưa?</p>${seg(k, f[k], [['yes', `Đã ${verb}`], ['no', `Chưa ${verb}`]])}${f[k] === 'no' && p.by ? `<p>App sẽ sửa số đó thành <b class="n">${money(c.items[p.id] + p.by)}</b>.</p>` : ''}` : ''}${l ? `<p>Số dư ${n} giữ nguyên, vì số đếm ngày ${dmy(l.date)} đã gồm khoản này.</p>` : ''}</div>`;
   }).join('');
 }
 const countErr = (f, parts) => { const p = parts.find(p => p.id && p.by && sameDay(f.date, p.id) && !['yes', 'no'].includes(f['c:' + p.id])); return p && at('c:' + p.id, 'Chọn xem số cuối ngày đã gồm khoản này chưa'); };
@@ -51,7 +51,7 @@ export const savingsView = () => sheet({
   title: 'Tiết kiệm', live: true,
   view: () => {
     const g = list('goal'), d = list('deposit'), sum = savingSummary(), old = [...list('deposit', true), ...list('goal', true)];
-    return `<div class="stack">${sum ? `<div class="card top"><p class="sub">Đang tiết kiệm</p><p class="hero n">${money(sum.amount)}</p>${sum.lost ? '<p class="sub">Có khoản mất mốc đầu nên chưa tính vào đây. Mở khoản đó để đặt lại.</p>' : ''}</div>` : ''}
+    return `<div class="stack">${sum ? `<div class="card top"><p class="sub">Đang tiết kiệm</p><p class="hero n">${money(sum.amount)}</p>${sum.lost ? '<p class="sub">Có khoản mất số dư lúc bắt đầu nên chưa tính vào đây. Mở khoản đó để đặt lại.</p>' : ''}</div>` : ''}
       <section class="tight"><div class="head"><h2>Không lãi</h2><button class="link" data-act="goalNew">Thêm mục tiêu</button></div><div class="card list">${g.map(goalRow).join('') || empty('Đặt số cần đạt rồi bỏ tiền vào dần.')}</div></section>
       <section class="tight"><div class="head"><h2>Có lãi</h2><button class="link" data-act="depNew">Thêm sổ</button></div><div class="card list">${d.sort((a, b) => a.deposit.due < b.deposit.due ? -1 : 1).map(depRow).join('') || empty('Tiền gửi có lãi suất và ngày đáo hạn.')}</div></section>
       ${old.length ? `<details class="card"><summary>Đã xong (${old.length})</summary><div class="tight">${old.map(s => `<button class="row" data-act="srcView" data-id="${esc(s.id)}">${badge(srcIcon(s))}<span class="grow"><b>${esc(s.name)}</b><span class="sub">${s.deposit?.closed ? `Tất toán ${dmy(s.deposit.closed.date)}, lãi ${money(s.deposit.closed.interest)}` : 'Mục tiêu đã ẩn'}</span></span><span class="chev"></span></button>`).join('')}</div></details>` : ''}</div>`;
@@ -70,11 +70,11 @@ export const savingView = id => S.sources.get(id)?.kind === 'goal' ? goalView(id
 export const savingForm = id => S.sources.get(id)?.kind === 'goal' ? goalForm(id) : depForm(id);
 
 /** Mốc đầu có thể bị xoá cùng một lần đếm. Không có nó thì không tính được số dư, nên cho đặt lại. */
-const lostBase = '<div class="note">Mốc đầu của khoản này đã bị xoá nên chưa tính được số dư.<br><button class="link" data-act="rebase">Đặt lại mốc đầu</button></div>';
+const lostBase = '<div class="note">Số dư lúc bắt đầu của khoản này đã bị xoá nên chưa tính được số dư.<br><button class="link" data-act="rebase">Đặt lại</button></div>';
 const rebase = async () => { // một mốc có thể giữ mốc đầu của nhiều khoản, nên đặt lại hết cùng lúc
   const E = V.countEdits(counts(), uid);
   for (const s of [...list('goal'), ...list('deposit')]) if (balanceOf(s.id) == null) { const b = (s.goal || s.deposit).base; E.set(b.date, s.id, b.amount); }
-  if (await save(E.ops())) toast('Đã đặt lại mốc đầu');
+  if (await save(E.ops())) toast('Đã đặt lại số dư lúc bắt đầu');
 };
 const history = id => { const l = txns().filter(t => t.src === id || t.dst === id).sort(newest); return `<section class="tight"><h2>Các lần chuyển</h2><div class="card list">${l.slice(0, 200).map(t => txRow(t, true)).join('') || empty('Chưa có khoản nào.')}</div>${l.length > 200 ? '<p class="sub">Đang hiện 200 khoản mới nhất.</p>' : ''}</section>`; };
 /** Xoá nguồn tiết kiệm cùng mốc đầu của nó. */
@@ -129,7 +129,7 @@ export function goalForm(id) {
 }
 function moveForm(id, dir) {
   const s = S.sources.get(id), others = srcs().filter(x => x.id !== id && x.kind !== 'deposit');
-  if (balanceOf(id) == null) return toast('Đặt lại mốc đầu trước đã');
+  if (balanceOf(id) == null) return toast('Bấm Đặt lại ở trên trước đã');
   if (!others.length) return toast('Thêm nguồn tiền trước đã', 'Thêm', () => ACT.source({}));
   const parts = f => [{ id: f.other, by: -dir * (f.amount || 0) }, { id, by: dir * (f.amount || 0) }];
   const box = sheet({
@@ -191,13 +191,17 @@ export function depForm(id) {
     const r = V.parseRate(f.rate), p = f.principal, o = f.open;
     if (!r || !(p > 0) || !o || !f.due || f.due <= o) return '<p class="sub">Nhập đủ số tiền, lãi suất và ngày để xem lãi dự kiến.</p>';
     const i = V.depositInfo({ principal: p, rate: r, open: o, due: f.due }, today());
-    return `<table class="sum">${row(`Tiền lãi dự kiến, ${i.days} ngày`, `<b class="n">${money(i.interest)}</b>`)}${row('Nhận khi đáo hạn', `<b class="n">${money(i.total)}</b>`)}</table><p class="sub">Ước tính theo lãi đơn, trả một lần khi đáo hạn.</p>`;
+    return `<table class="sum">${row(`Tiền lãi dự kiến, ${i.days} ngày`, `<b class="n">${money(i.interest)}</b>`)}${row('Nhận khi đáo hạn', `<b class="n">${money(i.total)}</b>`)}</table><p class="sub">Ước tính, lãi trả một lần khi đáo hạn.</p>`;
   };
   const parts = f => f.from && f.from !== '-' ? [{ id: f.from, by: -(f.principal || 0) }] : [], ask = f => ({ ...f, date: f.open });
   sheet({
     title: old ? 'Sửa sổ có lãi' : 'Thêm sổ có lãi', f: { name: old?.name || '', icon: old?.icon || '', noTotal: !!old?.noTotal, principal: d0?.principal ?? null, rate: V.rateText(d0?.rate), open: d0?.open || today(), due: d0?.due || '', from: d0 ? d0.from || '-' : '', ...(ans && { ['c:' + d0.from]: ans }) },
     change: (f, k, me) => {
       if (k === 'name') return iconLive(f, me, g0);
+      if (k === 'term') f.due = V.dueAfter(f.open, f.term) || f.due;
+      if (k === 'due') f.term = '';
+      if (k === 'open' && f.term && f.open) { f.due = V.dueAfter(f.open, f.term); $('[data-f=due]', me.el).value = f.due; }
+      if (k === 'open' || k === 'due') { const t = String(V.termOf(f.open, f.due) || ''); me.el.querySelectorAll('[data-k=term]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === t)); }
       if (['principal', 'rate', 'open', 'due'].includes(k)) $('[data-est]', me.el).innerHTML = est(f);
       if (k === 'open' || k === 'from') for (const x of from) delete f['c:' + x.id]; // ngày khác hoặc nguồn khác là số đếm khác, phải trả lời lại
       if (['principal', 'open', 'from'].includes(k)) liveAsk(ask(f), me, parts(f), cs);
@@ -205,7 +209,7 @@ export function depForm(id) {
     view: f => `<div class="stack">${field('Tên sổ', `<input data-f="name" autocomplete="off" placeholder="Ví dụ: Sổ 6 tháng Vietcombank" value="${esc(f.name)}">`)}
       ${shut ? `<p class="sub">Gửi <span class="n">${money(d0.principal)}</span> ngày ${dmy(d0.open)}, ${d0.from ? 'từ ' + esc(srcName(d0.from)) : 'đã gửi từ trước'}. Muốn sửa ba mục này thì mở lại sổ trước.</p>` : `<div class="f"><span>Số tiền gửi</span>${moneyIn('principal', f.principal, { name: 'Số tiền gửi' })}</div>
       ${field('Nguồn tiền', `<select data-f="from">${opts([['', 'Chọn nguồn tiền'], ...from.map(s => [s.id, s.name]), ['-', 'Đã gửi từ trước, không trừ nguồn nào']], f.from)}</select>`)}${dateField('Ngày gửi', 'open', f.open, `max="${today()}"`)}${askBox(ask(f), parts(f), cs)}`}
-      ${dateField('Ngày đáo hạn', 'due', f.due)}${field('Lãi suất, % một năm', `<input data-f="rate" inputmode="decimal" autocomplete="off" placeholder="Ví dụ: 5,5" value="${esc(f.rate)}">`)}<div class="card" data-est>${est(f)}</div>
+      <div class="f"><span>Kỳ hạn, tháng</span>${seg('term', String(V.termOf(f.open, f.due) || ''), V.TERMS.map(m => [String(m), `${m}<span class="vh"> tháng</span>`]))}</div>${dateField('Ngày đáo hạn', 'due', f.due)}${field('Lãi suất, % một năm', `<input data-f="rate" inputmode="decimal" autocomplete="off" placeholder="Ví dụ: 5,5" value="${esc(f.rate)}">`)}<div class="card" data-est>${est(f)}</div>
       ${iconField(f, g0)}${noTotalBox(f)}${old && !d0.closed ? '<button class="btn bad" data-act="del">Xoá sổ</button>' : ''}</div>`,
     acts: {
       icon: (_, me) => iconSheet(me),
@@ -248,7 +252,7 @@ export function depForm(id) {
 /** Tất toán: chuyển gốc về nguồn nhận, ghi lãi thành khoản thu, đóng sổ. Cùng một lần ghi. */
 export function closeForm(id) {
   const s = S.sources.get(id), d = s.deposit, i = V.depositInfo(d, today());
-  if (balanceOf(id) == null) return toast('Đặt lại mốc đầu trước đã');
+  if (balanceOf(id) == null) return toast('Bấm Đặt lại ở trên trước đã');
   const bank = d.from && S.sources.get(d.from), laiCat = cats('in').find(c => / (lai|interest) /.test(` ${plain(c.name)} `));
   const back = f => L.balance(txns(), counts(), id, f.date || today())?.amount ?? 0, parts = f => [{ id: f.to, by: back(f) + (f.interest || 0) }];
   const sum = f => row('Tiền gốc trả về', `<span class="n">${money(back(f))}</span>`) + row('Tiền lãi', `<span class="n">${money(f.interest || 0)}</span>`) + row('Tổng nhận', `<span class="n">${money(back(f) + (f.interest || 0))}</span>`, 'line');
