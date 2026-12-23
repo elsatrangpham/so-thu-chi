@@ -5,7 +5,7 @@ const iso=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFul
 (async()=>{const b=await chromium.launch();const c=await b.newContext({...devices['iPhone 13'],defaultBrowserType:undefined,acceptDownloads:true});const p=await c.newPage();p.setDefaultTimeout(4000);
 const errs=[],ext=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()==='error'&&errs.push(m.text()));c.on('request',r=>{if(!r.url().startsWith(new URL(BASE).origin)&&!/^(data|blob):/.test(r.url()))ext.push(r.url())});
 let ans='';p.on('dialog',d=>d.type()==='prompt'?d.accept(ans):d.accept());
-await p.goto(BASE);const T=()=>p.locator('dialog').last();const save=()=>T().locator('[data-act=save]').click();
+await p.goto(BASE);const T=()=>p.locator('dialog').last();const tapSave=async()=>{const k=T().locator('.kpad.up .done');if(await k.count()){await k.click();await p.waitForFunction(()=>!document.querySelector('.kpad.up'))}await T().locator('[data-act=save]').click()};const save=()=>tapSave();
 const shot=n=>p.screenshot({path:D+n+'.png'});const toast=()=>p.locator('#toast').innerText();
 await p.waitForSelector('text=Thêm nguồn tiền');await shot('1');
 async function src(n,v,d){await p.evaluate(()=>import(new URL('js/core.js',document.baseURI)).then(m=>m.ACT.source({})));await T().locator('[data-f=name]').fill(n);await T().locator('[data-f=amount]').pressSequentially(v);await T().locator('[data-f=date]').fill(d);await save();await p.waitForFunction(()=>!document.querySelector('dialog'))}

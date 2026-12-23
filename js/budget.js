@@ -15,24 +15,25 @@ function active(items, date) {
   return items.flatMap(b => {
     const p = B.budgetPeriod(b, date), s = B.stepAt(b, p.from);
     return s && L.inPeriod(date, p) ? [{ b, p, name: name(b), st: B.budgetStatus(b, p, s.amount, tx, now) }] : [];
-  }).sort((a, b) => (b.b.cat === '*') - (a.b.cat === '*') || byName(a, b));
+  }).sort((a, b) => (b.b.cat === '*') - (a.b.cat === '*') || b.st.used / b.st.limit - a.st.used / a.st.limit || byName(a, b)); // Tổng chi, rồi nhóm đã dùng nhiều hạn mức nhất
 }
 function row({ b, p, name, st }, brief) {
   const tags = [brief && b.unit !== 'month' ? NOW[b.unit] || p.label : '', b.unit === 'custom' && !brief ? p.label : '', b.src ? srcName(b.src) : ''].filter(Boolean).map(esc).join(' · ');
-  const pct = Math.floor(st.used / st.limit * 100), warn = st.level === 'over' ? 'over' : st.level === 'near' && st.current ? 'near' : '';
-  const left = `<span class="${warn}">${st.level === 'over' ? '! Vượt' : 'Còn'} ${amt(Math.abs(st.left))}</span>`;
-  return `<button class="row bud" data-act="budget" data-id="${esc(b.id)}" data-p="${p.from}"><span class="grow"><span class="ends"><b>${esc(name)}</b>${left}</span>${tags ? `<span class="sub blk">${tags}</span>` : ''}<span class="meter b ${warn}"><i style="width:${Math.min(100, pct)}%"></i></span>${brief ? '' : `<span class="ends sub"><span>${amt(st.used)} trên ${amt(st.limit)}</span>${st.perDay ? `<span>${amt(st.perDay)}/ngày</span>` : ''}</span>`}${warn === 'near' ? `<span class="sub blk"><b class="bwarn">! Đã chi ${pct}% hạn mức</b></span>` : ''}</span></button>`;
+  const warn = st.level === 'over' ? 'over' : st.level === 'near' && st.current ? 'near' : '', gone = passed(p, st);
+  return `<button class="row bud" data-act="budget" data-id="${esc(b.id)}" data-p="${p.from}"><span class="grow"><span class="ends"><b>${esc(name)}</b><b class="${warn}">${warn ? '! ' : ''}${st.level === 'over' ? 'Vượt' : 'Còn'} ${amt(Math.abs(st.left))}</b></span>${tags ? `<span class="sub blk">${tags}</span>` : ''}<span class="meter b ${warn}"><i style="width:${Math.min(100, st.used / st.limit * 100)}%"></i>${!brief && gone && !(st.left < 0) ? `<u style="left:min(${gone.at * 100}%,100% - 2px)"></u>` : ''}</span>${brief ? '' : `<span class="ends sub"><span class="n">${money(st.used).slice(0, -2)} / ${money(st.limit)}</span>${st.perDay ? `<span>còn ${amt(st.perDay)}/ngày</span>` : ''}</span>`}</span></button>`;
 }
+/** Kỳ đang chạy đã qua bao nhiêu ngày, tính cả hôm nay. null nếu không phải kỳ hiện tại. */
+const passed = (p, st) => { if (!st.current) return null; const all = L.periodDays(p), n = all - st.daysLeft + 1; return { n, all, at: n / all }; };
 /** Phần chi tiết hiện khi mở một ngân sách. */
 function detail(st) {
-  const l = [`Đã chi ${amt(st.used)} trên ${amt(st.limit)}, ${st.left < 0 ? 'vượt' : 'còn'} ${amt(Math.abs(st.left))}.`];
+  const l = [`Đã chi ${amt(st.used)} trên ${amt(st.limit)} (${Math.floor(st.used / st.limit * 100)}%), ${st.left < 0 ? 'vượt' : 'còn'} ${amt(Math.abs(st.left))}.`];
   if (st.perDay) l.push(`Còn ${st.daysLeft} ngày, nên chi tối đa khoảng ${amt(st.perDay)} mỗi ngày.`);
   if (st.estimate) l.push(`Ước tính cả kỳ: khoảng ${amt(st.estimate)}${st.estimate > st.limit && st.left >= 0 ? `, vượt ${amt(st.estimate - st.limit)}` : ''}.`);
   return `<div class="card top tight">${l.map(x => `<p>${x}</p>`).join('')}${st.estimate ? '<details><summary>Cách ước tính</summary><p class="sub">Lấy số đã chi chia cho số ngày đã qua rồi nhân cả kỳ. Nếu có khoản lớn chỉ trả một lần, như tiền nhà, thì số thật thường thấp hơn.</p></details>' : ''}</div>`;
 }
 /** Khối ngắn ở Tổng quan: Tổng chi, hai ngân sách sát mức nhất và mọi ngân sách đã vượt. */
 export function budgetRows() {
-  return active(list(), today()).sort((a, b) => (b.b.cat === '*') - (a.b.cat === '*') || b.st.used / b.st.limit - a.st.used / a.st.limit).filter((x, i) => i < 3 || x.st.level === 'over').map(x => row(x, true)).join('');
+  return active(list(), today()).filter((x, i) => i < 3 || x.st.level === 'over').map(x => row(x, true)).join('');
 }
 
 export function budgetsView(unit) {
@@ -43,10 +44,10 @@ export function budgetsView(unit) {
       const bs = list(), units = Object.keys(B.UNITS).filter(u => bs.some(b => b.unit === u));
       if (!units.includes(v.unit)) { v.unit = units.includes('month') || !units.length ? 'month' : units[0]; v.at = today(); }
       const custom = v.unit === 'custom', p = custom ? null : L.periodOf(v.at, v.unit), here = !custom && L.inPeriod(today(), p);
-      const l = custom ? bs.filter(b => b.unit === 'custom').sort((a, b) => a.from < b.from ? 1 : -1).flatMap(b => active([b], b.from)) : active(bs.filter(b => b.unit === v.unit), p.from);
+      const l = custom ? bs.filter(b => b.unit === 'custom').sort((a, b) => a.from < b.from ? 1 : -1).flatMap(b => active([b], b.from)) : active(bs.filter(b => b.unit === v.unit), p.from), mark = l.find(x => x.st.current && x.st.left >= 0), gone = mark && passed(mark.p, mark.st);
       return `<div class="stack">${units.length > 1 ? `<div class="seg units" role="group" aria-label="Loại kỳ">${units.map(u => `<button data-act="unit" data-u="${u}" aria-pressed="${u === v.unit}">${B.UNITS[u]}</button>`).join('')}</div>` : ''}
         ${custom ? '' : `<div><div class="month per"><button data-act="step" data-n="-1" aria-label="Kỳ trước">‹</button><b>${p.label}</b><button data-act="step" data-n="1" aria-label="Kỳ sau">›</button></div>${here ? '' : `<div class="head"><p class="sub">${p.to < today() ? 'Kỳ đã qua' : 'Kỳ chưa tới'}</p><button class="link" data-act="back">Về ${NOW[v.unit].toLowerCase()}</button></div>`}</div>`}
-        ${l.length ? `<div class="card list">${l.map(x => row(x)).join('')}</div>` : `<div class="card empty">${bs.length ? 'Kỳ này không có ngân sách.' : 'Chưa có ngân sách. Đặt hạn mức chi để app báo khi gần chạm và khi vượt.'}</div>`}
+        ${l.length ? `<div class="tight">${gone ? `<p class="sub today">${custom ? 'Hôm nay' : `Hôm nay, đã qua ${gone.n} trên ${gone.all} ngày`}</p>` : ''}<div class="card list">${l.map(x => row(x)).join('')}</div></div>` : `<div class="card empty">${bs.length ? 'Kỳ này không có ngân sách.' : 'Chưa có ngân sách. Đặt hạn mức chi để app báo khi gần chạm và khi vượt.'}</div>`}
         <button class="btn" data-act="budget">Thêm ngân sách</button></div>`;
     },
     acts: {
@@ -73,7 +74,7 @@ export function budgetForm(id, on, unit = 'month', done) {
   };
   const remove = async (next, me) => { if (await save([next ? ['budgets', 'put', next] : ['budgets', 'del', id]])) { me.close(); toast(next ? 'Đã xoá ngân sách từ kỳ này' : 'Đã xoá ngân sách', 'Hoàn tác', () => save([['budgets', 'put', raw]])); } };
   sheet({
-    title: old ? 'Sửa ngân sách' : 'Thêm ngân sách', f, hints: () => [...new Set(list().flatMap(b => b.steps.map(s => s.amount)).filter(n => n > 0).reverse())].slice(0, 8),
+    title: old ? 'Sửa ngân sách' : 'Thêm ngân sách', f, foot: true, hints: () => [...new Set(list().flatMap(b => b.steps.map(s => s.amount)).filter(n => n > 0).reverse())].slice(0, 8),
     view: f => `<div class="stack">${old ? `<div><h2>${esc(name(old))}</h2><p class="sub">${esc(p0.label)} · ${old.src ? esc(srcName(old.src)) : 'Mọi nguồn tiền'}</p></div>${cur ? detail(B.budgetStatus(old, p0, cur.amount, txns(), today())) : ''}`
       : field('Khoản chi cần theo dõi', `<select data-f="cat" data-re>${opts([['', 'Chọn nhóm'], ['*', 'Tổng chi'], ...cats('out').map(c => [c.id, c.name])], f.cat)}</select>`)
       + field('Nguồn tiền', `<select data-f="src" data-re>${opts([['', 'Mọi nguồn tiền'], ...srcs().map(s => [s.id, s.name])], f.src)}</select>`)

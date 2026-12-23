@@ -391,3 +391,15 @@ export function overOwed(txns, t, old) {
   const p = owedBy(txns, t.type, old?.id ?? t.id).find(p => personKey({ person: p.name }) === personKey(t));
   return !p ? { name: t.person.trim(), left: 0 } : t.amount > p.left ? { name: p.name, left: p.left } : null;
 }
+
+// ---------- chữ so sánh và tìm kiếm ----------
+/** Kỳ đang xem được so với gì, nói đúng số ngày thật sự đem so. v là kết quả của versus() có n > 0. noun: tháng, tuần... */
+export const against = (v, noun) => `${v.partial ? (v.days === 1 ? 'ngày đầu của ' : `${v.days} ngày đầu của `) : ''}${v.n > 1 ? v.n + ' ' : ''}${noun} trước`;
+/** Có kỳ trước nào ngắn hơn số ngày đem so không, ví dụ so 30 ngày đầu mà tháng 2 chỉ có 28 ngày. */
+export function cutShort(p, v) {
+  for (let i = 0, q = p; v.partial && i < v.n; i++) if (periodDays(q = shiftPeriod(q, -1)) < v.days) return true;
+  return false;
+}
+/** Tìm chữ trong khoản. s và q đã bỏ dấu. "cafe", "cf", "caphe" cũng là "ca phe". */
+const coffee = s => s.replace(/\b(cafe|cf|caphe|coffee)\b/g, 'ca phe');
+export const findText = (s, q) => s.includes(q) || coffee(s).includes(coffee(q));
