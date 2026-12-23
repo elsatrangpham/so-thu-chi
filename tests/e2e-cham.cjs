@@ -37,7 +37,7 @@ const iso = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); retur
   async function truot() { // màn trượt vào ra, không chặn thao tác, không để sót
     const { p, c, T, go, w, n, act, up } = await open(DATA, { reducedMotion: 'no-preference' }), ghost = () => p.locator('.ghost').count(), back = () => T().locator('.bar [data-act=close]').innerText();
     const anim = () => p.evaluate(() => [...document.querySelectorAll('dialog')].at(-1).getAnimations().map(a => [a.animationName, a.effect.getTiming().duration]));
-    await go('srcView', { id: 'tm' }); assert.deepEqual(await anim(), [['side', 220]]); assert.equal(await back(), 'Tổng quan'); assert.equal(await T().locator('.back').getAttribute('aria-label'), 'Quay lại Tổng quan');
+    await go('srcView', { id: 'tm' }); assert.deepEqual(await anim(), [['side', 220]]); assert.equal(await back(), 'Tổng quan'); assert.equal(await T().locator('.goback').getAttribute('aria-label'), 'Quay lại Tổng quan');
     await go('source', { id: 'tm' }); assert.deepEqual(await anim(), [['rise', 240]]); assert.equal(await back(), 'Huỷ');
     await go('cats'); assert.equal(await back(), 'Quay lại', 'tên dài quá thì ghi chung'); await w(300);
     // bấm liền tay qua các tầng: mỗi lần đóng đúng một màn, phần còn trượt không nhận chạm
@@ -76,6 +76,10 @@ const iso = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); retur
     // ngày trước lần đếm, tên nguồn dài, số lớn: vẫn hai dòng
     await p.evaluate(async d => { const { save } = await import('./js/core.js'); await save([['sources', 'put', { id: 'dai', name: 'Techcombank chi tiêu gia đình', kind: 'bank', order: 3 }], ['counts', 'put', { id: 'c9', date: d, items: { dai: 5e6, tm: 1e6 } }]]); }, iso());
     await p.tap('.add'); await F('amount').fill('125000000'); await done(); await act('set', '[data-v=out-0]').tap(); await F('src').selectOption('dai'); await step(-1); await act('save').tap(); await w(); assert.match(await toast(), /Đã ghi 125.000.000 đ, hôm qua\nSố dư Techcombank… giữ nguyên/); assert((await p.locator('#toast').boundingBox()).height < 70, 'quá hai dòng'); await shot('bao-dai');
+    // ghi từ tab Sổ mà khoản không nằm trong phần đang xem: báo rõ, Xem thì tới đúng chỗ
+    await p.tap('nav [data-k=book]'); await p.evaluate(async () => { const { U, render } = await import('./js/core.js'); U.find = 'không có'; render(); }); await p.tap('.add'); await F('amount').fill('12000'); await done(); await act('set', '[data-v=out-0]').tap(); await F('src').selectOption('nh'); await act('save').tap(); await w();
+    assert.match(await toast(), /^Đã ghi 12.000 đ\nKhông nằm trong phần đang xem\nXem$/); assert((await p.locator('#toast').boundingBox()).height < 70); await shot('bao-so'); await p.tap('#toast button'); await w(); assert(await p.locator('#book .row:has-text("12.000 đ")').isVisible()); assert.equal(await p.inputValue('#find'), '');
+    await p.tap('.add'); await F('amount').fill('13000'); await done(); await act('set', '[data-v=out-0]').tap(); await F('src').selectOption('nh'); await F('note').fill('Bún'); await act('save').tap(); await w(); assert.match(await toast(), /Sửa/); assert.match(await p.locator('#book .row:has-text("13.000 đ")').innerText(), /Bún · Vietcombank/, 'ghi chú trước tên nguồn'); await p.tap('nav [data-k=home]');
     // Bản sao; xoá có 10 giây để hoàn tác
     await go('tx', { id: 'a' }); await act('dup').tap(); assert.equal(await title(), 'Bản sao'); assert.match(await T().innerText(), /Khoản cũ giữ nguyên/); assert.equal(await day(), 'Hôm nay'); await shot('ban-sao'); await act('close').tap();
     const later = await p.evaluate(async () => { const m = await import('./js/core.js'), was = window.setTimeout, t = []; window.setTimeout = (f, ms) => { t.push(ms); return 0; }; m.toast('a', 'Hoàn tác', () => {}); m.toast('b', 'Sửa', () => {}); m.toast('c'); window.setTimeout = was; document.querySelector('#toast').remove(); return t; }); assert.deepEqual(later, [10000, 6000, 6000]);
@@ -104,10 +108,29 @@ const iso = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); retur
       await act('save').tap(); await w(); await fits(k); await shot('bao-' + k); await c.close();
     }
   }
+  async function tiep() { // phím Tiếp ở màn nhiều ô tiền, chỉ khi màn bật next
+    for (const [width, height, colorScheme] of [[390, 844, 'light'], [390, 664, 'light'], [320, 568, 'dark']]) {
+      const { p, c, T, F, act, w, up, go, shot, shut } = await open(DATA, { viewport: { width, height }, colorScheme, reducedMotion: 'no-preference' }), k = width + 'x' + height, tap = async (...l) => { for (const n of l) await p.tap(`.kpad [data-n="${n}"]`); }, box = () => p.locator('.kpad').boundingBox(), keys = () => p.locator('.kgrid button').evaluateAll(l => l.map(b => b.dataset.n).filter(n => n === 'next' || n === 'ok'));
+      const many = (next, n = 8) => p.evaluate(async ([next, n]) => { const m = await import('./js/core.js'), ids = Array.from({ length: n }, (_, i) => i); m.sheet({ title: 'Nhiều ô', next, foot: true, f: {}, save: () => false, view: f => `<div class="stack">${ids.map(i => `<div class="f" ${i === 3 ? 'hidden style="display:none"' : ''}><span>Nguồn ${i}</span>${m.moneyIn('v' + i, f['v' + i], { signed: true })}</div>`).join('')}</div>` }); }, [next, n]);
+      await many(true); await w(300); await F('v0').tap(); await w(260); assert.deepEqual(await keys(), ['next', 'ok']); const b0 = await box(), nb = await p.locator('.kpad .next').boundingBox(), ob = await p.locator('.kpad .done').boundingBox(), k3 = await p.locator('[data-n="3"]').boundingBox(), k0 = await p.locator('[data-n="000"]').boundingBox(); assert.deepEqual([nb.y, nb.height, ob.y, ob.height], [k3.y, k3.height, k0.y, k0.height], 'chia đúng hai hàng'); assert(nb.height >= 44 && Math.abs(nb.x - ob.x) < 1); await shot('tiep-' + k);
+      // ghi lại xem bàn phím có đóng hay dời lúc nào không
+      await p.evaluate(() => { const e = document.querySelector('.kpad'); window.moves = []; new MutationObserver(() => { if (!e.classList.contains('up')) window.moves.push('đóng'); }).observe(e, { attributes: true }); const h = e.getBoundingClientRect().top; const f = () => { if (Math.abs(e.getBoundingClientRect().top - h) > .5) window.moves.push(e.getBoundingClientRect().top - h); window.raf = requestAnimationFrame(f); }; f(); });
+      await tap('5', '000', '+', '2', '000'); await tap('next'); assert.equal(await F('v0').inputValue(), '7.000', 'Tiếp thì chốt phép tính');
+      for (const n of [1, 2, 4, 5, 6, 7]) { // ô 3 đang ẩn thì bỏ qua
+        await w(80); assert.equal(await p.evaluate(() => document.activeElement.dataset.f), 'v' + n); const r = await F('v' + n).evaluate(i => { const q = i.closest('.f').getBoundingClientRect(); return [document.querySelector('dialog .bar').getBoundingClientRect().bottom, q.top, q.bottom, document.querySelector('.kpad').getBoundingClientRect().top]; }); assert(r[1] >= r[0] && r[2] <= r[3], `${k} ô ${n} bị che ${r}`);
+        assert.deepEqual(await keys(), n === 7 ? ['ok'] : ['next', 'ok']); await tap('1', '000'); if (n < 7) await tap('next');
+      }
+      assert.deepEqual(await p.evaluate(() => { cancelAnimationFrame(window.raf); return window.moves; }), [], 'bàn phím phải đứng yên'); assert.deepEqual(await box(), b0); assert((await p.locator('.kpad .done').boundingBox()).height > k3.height * 2, 'ô cuối: Xong to như cũ'); await shot('tiep-cuoi-' + k); await tap('ok'); await w(250); assert.equal(await up(), 0);
+      // phép tính sai thì ở lại; dấu thừa thì bỏ; ô đã có số thì gõ là thay
+      await F('v0').tap(); await w(); await tap('÷', '0', 'next'); assert.equal(await p.evaluate(() => document.activeElement.dataset.f), 'v0'); await tap('C', '9', '+', 'next'); assert.equal(await F('v0').inputValue(), '9'); await tap('3'); assert.equal(await F('v1').inputValue(), '3'); await tap('ok'); await w(250); assert.equal(await up(), 0, 'Xong thì đóng'); await shut(); await w(300);
+      // không bật, hoặc chỉ một ô: phím Xong như cũ
+      await many(false); await F('v0').tap(); assert.deepEqual(await keys(), ['ok']); await shut(); await many(true, 1); await F('v0').tap(); assert.deepEqual(await keys(), ['ok']); await shut(); await p.tap('.add'); assert.deepEqual(await keys(), ['ok']); await act('close').tap(); await go('tx', { id: 'a' }); await F('amount').tap(); assert.deepEqual(await keys(), ['ok']); await c.close();
+    }
+  }
   async function trong() { // app chưa có gì
     const { p, c, T, act, w, shot, F } = await open(null); await p.evaluate(async () => (await import('./js/db.js')).commit([['sources', 'put', { id: 'x', name: 'Ví', kind: 'cash', order: 1 }]])); await p.reload(); await w(200); await p.tap('.add'); await F('amount').fill('5000'); await p.tap('.kpad .done'); await w();
     await act('save').tap(); assert.match(await T().locator('.bad-in').innerText(), /Chọn nhóm/); assert.equal(await act('catAll').getAttribute('aria-invalid'), 'true'); await shot('trong'); await act('catAll').tap(); await act('pick').tap(); assert.equal(await T().locator('.bad-in').count(), 0); await act('save').tap(); await w(); assert.match(await p.locator('#toast').innerText(), /Đã ghi 5.000 đ\n/); assert.equal(await p.locator('#toast button').count(), 1, 'ghi hôm nay thì chỉ có Sửa'); await c.close();
   }
-  await Promise.all(Object.entries({ cham, truot, ghi, daiForm, trong }).filter(([k]) => !process.env.ONLY || process.env.ONLY === k).map(([k, f]) => f().then(() => console.log('đạt', k), e => { console.error('HỎNG', k, e.message.slice(0, 700), e.stack.match(/e2e-cham.cjs:\d+:\d+/g)); process.exitCode = 1; })));
+  await Promise.all(Object.entries({ cham, truot, ghi, daiForm, tiep, trong }).filter(([k]) => !process.env.ONLY || process.env.ONLY === k).map(([k, f]) => f().then(() => console.log('đạt', k), e => { console.error('HỎNG', k, e.message.slice(0, 700), e.stack.match(/e2e-cham.cjs:\d+:\d+/g)); process.exitCode = 1; })));
   console.log('lỗi trang', errs, 'ra ngoài', ext); if (errs.length || ext.length) process.exitCode = 1; await br.close();
 })().catch(e => { console.error(e); process.exit(1); });

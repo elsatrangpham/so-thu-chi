@@ -3,7 +3,7 @@ import { S, all, uid, meta, setMeta } from './db.js';
 import { $, esc, money, dmy, today, dirOf, DEBT, U, sheets, txns, counts, srcs, dailySrcs, srcName, catName, cats, label, lastCount, toast, save, invert, sheet, moneyIn, field, opts, seg, srcSelect, dayPick, day, ico, ACT, at, ask } from './core.js';
 import { hide } from './keypad.js';
 import { catIcon } from './icons.js';
-import { book } from './book.js';
+import { inBook, showInBook } from './book.js';
 import { countBox, giveBack, said, onDay } from './counted.js';
 
 export async function newCat(kind, set) {
@@ -199,6 +199,7 @@ export function txForm(pre = {}, rule) {
       const again = t.date === today() ? undefined : ['Ghi tiếp', () => txForm({ date: t.date, src: t.src || '?' })], edit = !again || title.length * 8.2 < innerWidth - 170;
       setTimeout(() => r ? toast(`Đã ghi ngày ${dmy(t.date)}. ${note}`.trim(), 'Hoàn tác', () => save([['txns', 'del', t.id], ['recurring', 'put', r], ...back]))
         : old ? toast(n.note ? `Đã lưu thay đổi. ${note}` : ['Đã lưu thay đổi', brief])
+          : U.tab === 'book' && !sheets.length && !inBook(t.id) ? toast([title, 'Không nằm trong phần đang xem'], 'Xem', () => showInBook(t.id))
           : toast([title, brief || `${label(t)}, ${srcName(t.src)}${t.dst ? ` → ${srcName(t.dst)}` : ''}`], edit && 'Sửa', () => S.txns.has(t.id) && txForm(S.txns.get(t.id)), again));
     },
   });

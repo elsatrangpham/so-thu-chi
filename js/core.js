@@ -102,11 +102,12 @@ export const ask = (msg, yes, no) => new Promise(ok => {
 export const at = (k, msg) => ({ k: [k].flat(), msg });
 
 /** Mở một màn hình phủ. view(f) trả HTML, f giữ giá trị ô nhập có data-f. live: tự vẽ lại khi dữ liệu đổi.
-    save trả câu lỗi, hoặc at(ô, câu lỗi). hints(k): số gợi ý cho bàn phím. calm: các ô đổi mà không cần hỏi khi huỷ. */
-export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', acts = {}, live = false, change, hints, calm = [], foot }) { // foot: nút Lưu ghim ở đáy thay cho góc trên
+    save trả câu lỗi, hoặc at(ô, câu lỗi). hints(k): số gợi ý cho bàn phím. calm: các ô đổi mà không cần hỏi khi huỷ. next: màn có nhiều ô tiền liền nhau, bàn phím tiền có thêm phím Tiếp. */
+export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', acts = {}, live = false, change, hints, calm = [], foot, next }) { // foot: nút Lưu ghim ở đáy thay cho góc trên
   const el = document.createElement('dialog'), from = sheets.at(-1)?.title || TABS[U.tab];
-  el.innerHTML = `<div class="bar">${onSave ? '<button class="link" data-act="close">Huỷ</button>' : `<button class="link back" data-act="close" aria-label="Quay lại ${esc(from)}">${esc(from.length > 12 ? 'Quay lại' : from)}</button>`}<h2 tabindex="-1">${esc(title)}</h2>${onSave && !foot ? `<button class="link" data-act="save">${saveLabel}</button>` : '<span></span>'}</div><div class="body"></div>${foot ? `<div class="gobar"><button class="btn" data-act="save">${saveLabel}</button></div>` : ''}`;
+  el.innerHTML = `<div class="bar">${onSave ? '<button class="link" data-act="close">Huỷ</button>' : `<button class="link goback" data-act="close" aria-label="Quay lại ${esc(from)}">${esc(from.length > 12 ? 'Quay lại' : from)}</button>`}<h2 tabindex="-1">${esc(title)}</h2>${onSave && !foot ? `<button class="link" data-act="save">${saveLabel}</button>` : '<span></span>'}</div><div class="body"></div>${foot ? `<div class="gobar"><button class="btn" data-act="save">${saveLabel}</button></div>` : ''}`;
   el.className = (onSave ? 'rise' : 'side') + (foot ? ' foot' : ''); // form trượt từ dưới lên, màn xem trượt ngang
+  if (next) el.dataset.next = '';
   el.setAttribute('aria-label', title);
   let busy = false, err = null;
   const ex = {}; // phép tính đang gõ ở từng ô số tiền
@@ -232,7 +233,7 @@ export const day = s => L.shortDay(s, today());
 /** at: đang ở trong màn của nguồn này nên không nhắc lại tên nó. */
 export function txRow(t, showDate, at) {
   const name = label(t), note = (t.note || '').trim(), same = note.toLowerCase() === name.toLowerCase();
-  const sub = [showDate && day(t.date), t.type === 'xfer' ? `${srcName(t.src)} → ${srcName(t.dst)}` : t.src !== at && srcName(t.src), t.excl && 'không tính báo cáo', t.person && (t.type === 'in' || t.type === 'out') && 'với ' + t.person, !same && note].filter(Boolean);
+  const sub = [showDate && day(t.date), t.type === 'xfer' ? `${srcName(t.src)} → ${srcName(t.dst)}` : !same && note, t.type !== 'xfer' && t.src !== at && srcName(t.src), t.excl && 'không tính báo cáo', t.person && (t.type === 'in' || t.type === 'out') && 'với ' + t.person, t.type === 'xfer' && !same && note].filter(Boolean);
   return `<button class="row" data-act="tx" data-id="${esc(t.id)}">${badge(t.type === 'xfer' ? 'xfer' : DEBT[t.type] ? 'debts' : catIcon(S.cats.get(t.cat)))}<span class="grow"><b>${esc(name)}</b><span class="sub line${t.type === 'xfer' ? ' both' : ''}">${sub.map(esc).join(' · ')}</span></span>${tint(t.amount, dirOf(t))}</button>`;
 }
 

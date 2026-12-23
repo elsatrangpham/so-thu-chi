@@ -15,11 +15,17 @@ function settle(d) {
   }
   txForm({ type: d.type, person: d.name, amount: Math.min(+d.n, p?.left ?? +d.n), loan });
 }
+/** Dòng phụ của một người: nợ từ ngày nào, kèm ghi chú nếu chỉ có một khoản. Có lần trả chưa rõ cho khoản nào thì không đoán ngày. */
+function since(x, type) {
+  const { loans, loose } = L.loansOf(x.txns, type), open = loans.filter(l => l.left > 0).sort((a, b) => newest(b.t, a.t));
+  if (!open.length || loose.length) return '';
+  return `${open.length > 1 ? `${open.length} khoản, từ` : 'Từ'} ${day(open[0].t.date).toLowerCase()}${open.length === 1 && open[0].t.note?.trim() ? ' · ' + esc(open[0].t.note) : ''}`;
+}
 export const debtsView = () => sheet({
   title: 'Vay nợ', live: true,
   view: () => {
     const p = L.debts(txns()), done = p.filter(x => !x.theyOwe && !x.iOwe);
-    const part = (title, [k, , act, verb]) => { const l = p.filter(x => x[k] !== 0).sort((a, b) => b[k] - a[k]); return !l.length ? '' : `<section class="tight"><div class="head"><h2>${title}</h2><b class="n">${money(l.reduce((a, x) => a + x[k], 0))}</b></div><div class="card list">${l.map(x => `<div class="row"><button class="grow" data-act="person" data-name="${esc(x.name)}"><b class="go">${esc(x.name)}</b><span class="n sub">${x[k] < 0 ? 'Trả dư ' : ''}${money(Math.abs(x[k]))}</span></button>${x[k] > 0 ? `<button class="link" data-act="settle" data-type="${act}" data-name="${esc(x.name)}" data-n="${x[k]}">${verb}</button>` : ''}</div>`).join('')}</div></section>`; };
+    const part = (title, [k, type, act, verb]) => { const l = p.filter(x => x[k] !== 0).sort((a, b) => b[k] - a[k]); return !l.length ? '' : `<section class="tight"><div class="head"><h2>${title}</h2><b class="n">${money(l.reduce((a, x) => a + x[k], 0))}</b></div><div class="card list">${l.map(x => `<div class="row owe"><button class="grow" data-act="person" data-name="${esc(x.name)}"><span class="ends"><b class="go">${esc(x.name)}</b><b class="n">${x[k] < 0 ? 'Trả dư ' : ''}${money(Math.abs(x[k]))}</b></span><span class="sub">${since(x, type)}</span></button>${x[k] > 0 ? `<button class="link" data-act="settle" data-type="${act}" data-name="${esc(x.name)}" data-n="${x[k]}">${verb}</button>` : ''}</div>`).join('')}</div></section>`; };
     return `<div class="stack">${done.length === p.length ? empty(p.length ? 'Không còn ai nợ ai.' : 'Ghi khoản cho vay hoặc đi vay, app tính ai còn nợ bao nhiêu.') : ''}${part('Người khác nợ mình', SIDES[0])}${part('Mình nợ người khác', SIDES[1])}<button class="btn" data-act="add" data-type="lend">Ghi khoản vay nợ</button>
       ${done.length ? `<details><summary>Đã trả hết (${done.length} người)</summary><div class="card list">${done.sort((a, b) => a.name.localeCompare(b.name, 'vi')).map(x => `<button class="row" data-act="person" data-name="${esc(x.name)}"><b class="grow">${esc(x.name)}</b><span class="chev"></span></button>`).join('')}</div></details>` : ''}</div>`;
   },
@@ -50,7 +56,7 @@ export const personView = name => sheet({
 function attachForm(id) {
   const t = S.txns.get(id), l = loanOpts(t);
   sheet({
-    title: 'Trả cho khoản nào', f: { loan: '' }, saveLabel: 'Chọn',
+    title: 'Trả cho khoản nào', f: { loan: '' }, saveLabel: 'Chọn', foot: true,
     view: f => `<div class="stack"><p>${DEBT[t.type]} <b class="n">${money(t.amount)}</b> ngày ${dmy(t.date)}</p>${field('Trả cho khoản', `<select data-f="loan">${opts([['', 'Chọn khoản'], ...l], f.loan)}</select>`)}<p class="sub">Tổng còn nợ của ${esc(t.person || 'người này')} không đổi.</p></div>`,
     save: async f => {
       if (!f.loan) return at('loan', 'Chọn khoản');

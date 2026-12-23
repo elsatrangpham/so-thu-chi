@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, meta, setMeta } from './db.js';
-import { $, esc, money, dmy, today, amt, DEBT, U, txns, counts, srcs, totalSrcs, whyBalance, srcName, catName, cats, newest, label, toast, save, invert, sheet, moneyIn, field, opts, srcSelect, empty, txRow, inOut, PAGES, ACT, render, plain } from './core.js';
+import { $, esc, money, dmy, today, amt, DEBT, U, txns, counts, srcs, totalSrcs, whyBalance, srcName, catName, cats, newest, label, toast, save, invert, sheet, moneyIn, field, opts, srcSelect, empty, txRow, inOut, PAGES, ACT, render, plain, at } from './core.js';
 import { giveBack } from './counted.js';
 
 // ---------- khoảng thời gian ----------
@@ -13,6 +13,9 @@ export function period() {
   if (f.from || f.to) return { unit: 'filter', from: f.from || MIN, to: f.to || MAX };
   return U.per?.month === U.month ? U.per.p : L.periodOf(U.month + '-01', 'month');
 }
+const num = n => money(n).slice(0, -2);
+/** Số từ 1 tỷ thì cỡ chữ thu chi nhỏ lại cho vừa khung. */
+export const huge = r => Math.max(r.in, r.out) >= 1e9 ? ' huge' : '';
 const setPer = p => { U.calDay = ''; if (p.unit === 'month') { U.month = L.monthOf(p.from); U.per = null; } else U.per = { month: U.month, p }; render(); };
 /** v: 'YYYY-MM', 'YYYY-MM-DD' (một ngày trong kỳ cùng loại) hoặc 'u:<loại kỳ>'. */
 export function pickPeriod(v) {
@@ -27,7 +30,7 @@ function customForm() {
   sheet({
     title: 'Khoảng ngày', f: { from: all ? '' : p.from, to: all ? today() : p.to }, saveLabel: 'Xem',
     view: f => `<div class="stack">${field('Từ ngày', `<input type="date" data-f="from" value="${esc(f.from)}">`)}${field('Đến ngày', `<input type="date" data-f="to" value="${esc(f.to)}">`)}</div>`,
-    save: f => { if (!f.from || !f.to) return 'Chọn đủ hai ngày'; if (f.from > f.to) return 'Ngày bắt đầu phải trước ngày kết thúc'; setPer(L.customPeriod(f.from, f.to)); },
+    foot: true, save: f => { if (!f.from || !f.to) return at(f.from ? 'to' : 'from', 'Chọn đủ hai ngày'); if (f.from > f.to) return at(['from', 'to'], 'Ngày bắt đầu phải trước ngày kết thúc'); setPer(L.customPeriod(f.from, f.to)); },
   });
 }
 const span = p => { const [a, b] = [p.from, p.to].map(d => d.split('-')); return a[0] === b[0] ? `${a[2]}/${a[1]} – ${dmy(p.to)}` : `${a[2]}/${a[1]}/${a[0].slice(2)} – ${b[2]}/${b[1]}/${b[0].slice(2)}`; };
@@ -43,7 +46,7 @@ function periodPick(p) {
     for (let i = 0; i < near && q.from < hi.from; i++) { q = L.shiftPeriod(q, 1); list.unshift([at(q), perName(q)]); }
   }
   const m = p.unit === 'month', off = p.unit === 'all' ? 'disabled' : '';
-  return `<div class="month ${m ? '' : 'per'}"><button data-act="month" data-n="-1" aria-label="${m ? 'Tháng' : 'Kỳ'} trước" ${off}>‹</button><select data-ch="month" aria-label="Chọn khoảng thời gian"><optgroup label="Cách xem">${opts(UNITS.filter(u => u[0] !== p.unit || u[0] === 'custom').map(([k, n]) => ['u:' + k, n]))}</optgroup><optgroup label="Đang xem">${opts(list, at(p))}</optgroup></select><button data-act="month" data-n="1" aria-label="${m ? 'Tháng' : 'Kỳ'} sau" ${off}>›</button></div>${m ? '' : '<button class="link" data-act="perMonth">Về xem theo tháng</button>'}`;
+  return `<div class="month ${m ? '' : 'per'}"><button data-act="month" data-n="-1" aria-label="${m ? 'Tháng' : 'Kỳ'} trước" ${off}>‹</button><select data-ch="month" aria-label="Chọn khoảng thời gian"><optgroup label="Cách xem">${opts(UNITS.filter(u => u[0] !== p.unit || u[0] === 'custom').map(([k, n]) => ['u:' + k, n]))}</optgroup><optgroup label="Đang xem">${opts(list, at(p))}</optgroup></select><button data-act="month" data-n="1" aria-label="${m ? 'Tháng' : 'Kỳ'} sau" ${off}>›</button></div>${m && L.inPeriod(today(), p) ? '' : `<div class="back">${m ? '' : '<button class="link" data-act="perMonth">Về xem theo tháng</button>'}${L.inPeriod(today(), p) ? '' : '<button class="link" data-act="nowMonth">Về tháng này</button>'}</div>`}`;
 }
 
 // ---------- lọc ----------
@@ -57,7 +60,18 @@ export function bookList(whole) {
   const q = plain(U.find.trim()), qn = q.replace(/\./g, ''), p = period(), f = adv(), ok = narrow(f) ? L.txMatch(f, plain) : () => true;
   const byDate = q && p.unit !== 'filter' ? () => true : !q && !whole && U.calDay ? t => t.date === U.calDay : t => L.inPeriod(t.date, p);
   return txns().filter(t => byDate(t) && inFilter(t) && ok(t)
-    && (!q || plain(`${label(t)} ${t.person || ''} ${t.note || ''}`).includes(q) || (/^\d+$/.test(qn) && String(t.amount).includes(qn)))).sort(newest);
+    && (!q || L.findText(plain(`${label(t)} ${t.person || ''} ${t.note || ''}`), q) || (/^\d+$/.test(qn) && String(t.amount).includes(qn)))).sort(newest);
+}
+/** Về tháng này, bỏ tìm và mọi bộ lọc. Không tự vẽ lại. */
+export function bookNow() { U.month = L.monthOf(today()); U.per = U.adv = U.sel = null; U.find = U.filter = U.calDay = ''; }
+/** Khoản này có nằm trong phần đang xem ở Sổ không. Dùng sau khi lưu từ tab Sổ. */
+export const inBook = id => bookList().some(t => t.id === id);
+/** Mở Sổ đúng chỗ của khoản này: tháng của nó, bỏ tìm và lọc, cuộn tới dòng đó. */
+export function showInBook(id) {
+  const t = S.txns.get(id);
+  if (!t) return;
+  bookNow(); U.month = L.monthOf(t.date); ACT.tab({ k: 'book', top: 1 });
+  $(`#book [data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' });
 }
 function chips() {
   if (!advOn()) return '';
@@ -77,7 +91,7 @@ function filterForm() {
   const names = [...people.values()].sort((a, b) => a.localeCompare(b, 'vi'));
   const group = (k, n, f) => f.type && f.type !== k ? '' : `<optgroup label="${n}">${opts(cats(k).map(c => [c.id, c.name]), f.cat)}</optgroup>`;
   sheet({
-    title: 'Lọc khoản', f: { ...NONE, ...adv(), src: U.filter }, saveLabel: 'Lọc',
+    title: 'Lọc khoản', f: { ...NONE, ...adv(), src: U.filter }, saveLabel: 'Lọc', foot: true,
     change: (f, k) => { if (k === 'type' && f.cat && f.type && S.cats.get(f.cat)?.kind !== f.type) f.cat = ''; },
     view: f => `<div class="stack">${field('Loại', `<select data-f="type" data-re>${opts(TYPES, f.type)}</select>`)}
       ${!f.type || f.type === 'in' || f.type === 'out' ? field('Nhóm', `<select data-f="cat"><option value="">Mọi nhóm</option>${group('out', 'Nhóm chi', f)}${group('in', 'Nhóm thu', f)}</select>`) : ''}
@@ -89,8 +103,8 @@ function filterForm() {
       ${field('Ghi chú có chữ', `<input data-f="note" autocomplete="off" value="${esc(f.note)}">`)}
       <label class="check"><input type="checkbox" data-f="excl" ${f.excl ? 'checked' : ''}>Chỉ các khoản không tính báo cáo</label></div>`,
     save: f => {
-      if (f.min != null && f.max != null && f.min > f.max) return 'Số tiền "từ" phải nhỏ hơn số tiền "đến"';
-      if (f.from && f.to && f.from > f.to) return 'Ngày bắt đầu phải trước ngày kết thúc';
+      if (f.min != null && f.max != null && f.min > f.max) return at(['min', 'max'], 'Số tiền "từ" phải nhỏ hơn số tiền "đến"');
+      if (f.from && f.to && f.from > f.to) return at(['from', 'to'], 'Ngày bắt đầu phải trước ngày kết thúc');
       const { src, ...x } = f; x.note = x.note.trim(); if (x.type && x.type !== 'in' && x.type !== 'out') x.cat = '';
       U.adv = x; U.filter = src; if (x.from || x.to) U.calDay = '';
       render();
@@ -132,37 +146,40 @@ export function calendar(list) {
     return `<button data-act="day" data-date="${d}" class="${d > now ? 'later' : ''} ${v === undefined ? '' : 'has'}" ${d === now ? 'aria-current="date"' : ''} aria-pressed="${d === U.calDay}" aria-label="${dmy(d)}${v === undefined ? '' : `, ${v > 0 ? 'thu nhiều hơn chi' : v < 0 ? 'chi nhiều hơn thu' : 'thu bằng chi'} ${money(Math.abs(v))}`}"><b>${n}</b>${v === undefined ? '' : `<small class="n ${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${L.short(Math.abs(v))}</small>`}</button>`;
   }).join('')}</div>`;
 }
+const STEP = 400;
+let limit = STEP, seen = ''; // số dòng đang hiện, về 400 khi đổi kỳ, lọc hoặc tìm
 let shown = []; // id mọi khoản khớp, kể cả phần quá 400 dòng
 export function bookBody() {
-  const p = period(), whole = bookList(true), list = U.calDay && !U.find ? bookList() : whole, r = { in: 0, out: 0 }, days = new Map();
+  const p = period(), whole = bookList(true), list = U.calDay && !U.find ? bookList() : whole, r = { in: 0, out: 0 }, days = new Map(), key = JSON.stringify([p.unit, p.from, p.to, U.find, U.filter, U.adv, U.calDay]);
+  if (key !== seen) { seen = key; limit = STEP; }
   for (const t of whole) if (r[t.type] !== undefined && !t.excl) r[t.type] += t.amount;
-  for (const t of list.slice(0, 400)) { const l = days.get(t.date); l ? l.push(t) : days.set(t.date, [t]); }
+  for (const t of list.slice(0, limit)) { const l = days.get(t.date); l ? l.push(t) : days.set(t.date, [t]); }
   const off = meta('calHidden', true), cal = !U.find && p.unit === 'month', nets = L.dayNets(list), bal = balances(p, days.keys()), filtered = U.filter || advOn();
   shown = list.map(t => t.id);
   if (U.sel) { const ok = new Set(shown); for (const id of U.sel) if (!ok.has(id)) U.sel.delete(id); }
   const row = t => U.sel ? txRow(t).replace('data-act="tx"', `data-act="pick" aria-pressed="${U.sel.has(t.id)}"`) : txRow(t);
-  const none = U.find ? 'Không tìm thấy khoản nào.' : U.calDay ? 'Ngày này chưa có khoản nào. Bấm dấu + để ghi.' : filtered ? 'Không có khoản nào khớp bộ lọc trong khoảng này.' : p.unit === 'month' ? 'Tháng này chưa có khoản nào.' : 'Khoảng này chưa có khoản nào.';
-  return `<div class="stack ${U.find ? 'found' : ''}">${U.find && !list.length ? '' : `<div class="card total">${inOut(r)}${bal.html}${cal ? `<button class="caltog" data-act="calToggle" aria-expanded="${!off}">${off ? 'Hiện lịch' : 'Ẩn lịch'}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${off ? 'M2 4l4 4 4-4' : 'M2 8l4-4 4 4'}"/></svg></button>` : ''}</div>`}
+  const where = p.unit === 'filter' ? 'khoảng ngày của bộ lọc' : 'mọi tháng', only = U.filter || narrow(adv()) ? ', chỉ trong phần đang lọc' : '';
+  const none = U.find ? `Không tìm thấy khoản nào trong ${where}${only}.` : U.calDay ? 'Ngày này chưa có khoản nào. Bấm dấu + để ghi.' : filtered ? 'Không có khoản nào khớp bộ lọc trong khoảng này.' : p.unit === 'month' ? 'Tháng này chưa có khoản nào.' : 'Khoảng này chưa có khoản nào.';
+  return `<div class="stack ${U.find ? 'found' : ''}">${U.find && !list.length ? '' : `${U.find ? `<p class="sub" role="status">Tìm thấy ${num(list.length)} khoản trong ${where}${only}</p>` : ''}<div class="card total${huge(r)}">${inOut(r)}${bal.html}${cal ? `<button class="caltog" data-act="calToggle" aria-expanded="${!off}">${off ? 'Hiện lịch' : 'Ẩn lịch'}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${off ? 'M2 4l4 4 4-4' : 'M2 8l4-4 4 4'}"/></svg></button>` : ''}</div>`}
   ${cal && !off ? calendar(whole) : ''}
   ${!U.find && U.calDay ? `<div class="head" id="dayat"><b>Đang xem ngày ${dmy(U.calDay)}</b><button class="link" data-act="day" data-date="${U.calDay}">Xem cả tháng</button></div>` : ''}
   ${list.length ? '' : empty(none)}
   ${!U.sel && U.filter === '?' && list.length && srcs().length ? `<button class="btn alt" data-act="assign">Gán nguồn cho ${list.length} khoản này</button>` : ''}
   ${[...days].map(([d, l]) => { const net = nets.get(d), b = bal.on.get(d), why = b == null ? '' : bal.why(l); return `<section class="card list"><div class="day"><span>${L.dayHead(d, today())}${b == null ? '' : `<small>Số dư ${money(b)}</small>${why ? `<small>${why}</small>` : ''}`}</span>${net === undefined ? '' : amt(net, true)}</div>${l.map(row).join('')}</section>`; }).join('')}
-  ${list.length > 400 ? `<p class="sub">Đang hiện 400 trên ${list.length} khoản. ${U.sel ? 'Nút "Chọn hết" gồm cả các khoản chưa hiện.' : 'Lọc hoặc tìm cụ thể hơn để thu hẹp.'}</p>` : ''}</div>${U.sel ? `<div class="selbar" role="toolbar" aria-label="Sửa các khoản đã chọn">${selBar()}</div>` : ''}`;
+  ${list.length > limit ? `<div class="more"><p class="sub">Đang hiện ${num(limit)} trên ${num(list.length)} khoản.${U.sel ? ' Nút "Chọn hết" gồm cả các khoản chưa hiện.' : ''}</p><button class="btn alt" data-act="moreRows">Xem thêm ${num(Math.min(STEP, list.length - limit))} khoản</button></div>` : ''}</div>${U.sel ? `<div class="selbar" role="toolbar" aria-label="Sửa các khoản đã chọn">${selBar()}</div>` : ''}`;
 }
 export function book() {
   const p = period(), n = chips();
   return `<div class="head bookh"><h1>Sổ giao dịch</h1>${S.txns.size && !U.sel ? '<button class="link" data-act="selMode">Chọn</button>' : ''}</div><div class="tight"><input id="find" type="search" placeholder="Tìm khoản" aria-label="Tìm trong mọi tháng" value="${esc(U.find)}">
-  <div class="srcf"><select data-ch="filter" aria-label="Lọc nguồn tiền">${srcOpts(U.filter)}</select><button class="btn alt" data-act="filterForm" aria-pressed="${!!n}">Lọc</button></div>${n}
-  ${U.find ? `<p class="sub">${p.unit === 'filter' ? 'Đang tìm trong khoảng ngày của bộ lọc' : 'Đang tìm trong mọi tháng'}</p>` : p.unit === 'filter' ? '<p class="sub">Đang xem khoảng ngày của bộ lọc</p>' : periodPick(p)}</div><div id="book">${bookBody()}</div>`;
+  <div class="srcf"><select data-ch="filter" aria-label="Lọc nguồn tiền" class="${U.filter ? 'on' : ''}">${srcOpts(U.filter)}</select><button class="btn alt" data-act="filterForm" aria-pressed="${!!n}">Lọc</button></div>${n}
+  ${U.find ? '' : p.unit === 'filter' ? '<p class="sub">Đang xem khoảng ngày của bộ lọc</p>' : periodPick(p)}</div><div id="book">${bookBody()}</div>`;
 }
 
 // ---------- chọn nhiều khoản ----------
-const num = n => money(n).slice(0, -2);
 function selBar() {
   const n = U.sel.size, all = n > 0 && n === shown.length, dis = n ? '' : 'disabled';
   return `<div class="selh"><b role="status">Đã chọn ${num(n)} khoản</b><button class="link" data-act="pickAll" ${shown.length ? '' : 'disabled'}>${all ? 'Bỏ chọn' : `Chọn hết ${num(shown.length)}`}</button><button class="link" data-act="selMode">Xong</button></div>
-  <div class="sela"><button data-act="bulkSrc" ${dis}>Đổi nguồn</button><button data-act="bulkCat" ${dis}>Đổi nhóm</button><button data-act="bulkExcl" ${dis}>Tính báo cáo</button><button data-act="bulkDel" ${dis}>Xoá</button></div>`;
+  <div class="sela"><button data-act="bulkSrc" ${dis}>Đổi nguồn</button><button data-act="bulkCat" ${dis}>Đổi nhóm</button><button data-act="bulkExcl" ${dis}>Tính báo cáo</button><button class="del" data-act="bulkDel" ${dis}>Xoá</button></div>`;
 }
 function drawSel() {
   document.querySelectorAll('#book [data-act=pick]').forEach(b => b.setAttribute('aria-pressed', U.sel.has(b.dataset.id)));
@@ -170,8 +187,8 @@ function drawSel() {
 }
 const picked = ids => ids.map(i => S.txns.get(i)).filter(Boolean);
 /** Ghi một lượt các khoản đã sửa, kèm hoàn tác. */
-async function apply(r, ids, msg) {
-  if (!r.put.length) return r.same ? 'Các khoản này vốn đã như vậy, không có gì để đổi' : 'Không có khoản nào đổi được';
+async function apply(k, r, msg) {
+  if (!r.put.length) return at(k, r.same ? 'Các khoản này vốn đã như vậy, không có gì để đổi' : 'Không có khoản nào đổi được');
   const old = r.put.map(t => S.txns.get(t.id)), sel = U.sel, stay = new Map(r.put.map(t => [t.id, t])), on = (b, t) => [stay.get(t.id).src, stay.get(t.id).dst].includes(b.src);
   // Đổi nguồn thì số đếm của nguồn cũ được trả lại, số đếm của nguồn mới coi như đã gồm khoản đó.
   const g = giveBack(old, on), back = invert(g.ops);
@@ -183,10 +200,10 @@ const sum = (r, why) => `<div class="note plain">Sẽ đổi <b>${num(r.put.leng
 export function sourceSheet(ids, title = 'Đổi nguồn tiền') {
   const get = f => L.bulkSource(picked(ids), f.src === '?' ? null : f.src), assign = title !== 'Đổi nguồn tiền';
   sheet({
-    title, f: { src: '' }, saveLabel: assign ? 'Gán' : 'Đổi',
+    title, f: { src: '' }, saveLabel: assign ? 'Gán' : 'Đổi', foot: true,
     view: f => `<div class="stack"><p>${num(ids.length)} khoản ${assign ? 'đang hiện trong sổ sẽ được gán vào' : 'đã chọn sẽ chuyển sang nguồn'}:</p><label class="f"><span class="vh">Nguồn tiền</span>${srcSelect('src', f.src, !assign).replace('data-f', 'data-re data-f')}</label>
       ${f.src ? sum(get(f), 'khoản chuyển tiền có hai nguồn khác nhau nên phải mở từng khoản để sửa.') : ''}<p class="sub">Khoản có ngày sau lần đếm đầu tiên của nguồn sẽ được tính vào số dư và khi đếm tiền.</p></div>`,
-    save: f => f.src ? apply(get(f), ids, n => assign ? `Đã gán ${n} khoản` : `Đã đổi nguồn ${n} khoản`) : 'Chọn nguồn tiền',
+    save: f => f.src ? apply('src', get(f), n => assign ? `Đã gán ${n} khoản` : `Đã đổi nguồn ${n} khoản`) : at('src', 'Chọn nguồn tiền'),
   });
 }
 function catSheet(ids) {
@@ -195,18 +212,18 @@ function catSheet(ids) {
   const group = (k, n, f) => kinds.has(k) ? `<optgroup label="${n}">${opts(cats(k).map(c => [c.id, c.name]), f.cat)}</optgroup>` : '';
   const why = f => { const k = S.cats.get(f.cat).kind; return `nhóm này chỉ dùng cho khoản ${k === 'in' ? 'thu' : 'chi'}, còn đây là khoản ${[kinds.has(k === 'in' ? 'out' : 'in') && (k === 'in' ? 'chi' : 'thu'), [...kinds].some(x => x !== 'in' && x !== 'out') && 'chuyển tiền, vay nợ'].filter(Boolean).join(', ')}.`; };
   sheet({
-    title: 'Đổi nhóm', f: { cat: '' }, saveLabel: 'Đổi',
+    title: 'Đổi nhóm', f: { cat: '' }, saveLabel: 'Đổi', foot: true,
     view: f => `<div class="stack"><p>${num(ids.length)} khoản đã chọn sẽ chuyển sang nhóm:</p><label class="f"><span class="vh">Nhóm</span><select data-re data-f="cat"><option value="">Chọn nhóm</option>${group('out', 'Nhóm chi', f)}${group('in', 'Nhóm thu', f)}</select></label>${f.cat ? sum(get(f), why(f)) : ''}</div>`,
-    save: f => f.cat ? apply(get(f), ids, n => `Đã đổi nhóm ${n} khoản`) : 'Chọn nhóm',
+    save: f => f.cat ? apply('cat', get(f), n => `Đã đổi nhóm ${n} khoản`) : at('cat', 'Chọn nhóm'),
   });
 }
 function exclSheet(ids) {
   const l = picked(ids), get = f => L.bulkExcl(picked(ids), f.excl === 'y');
   if (!l.some(t => t.type === 'in' || t.type === 'out')) return toast('Chuyển tiền và vay nợ vốn không tính vào báo cáo');
   sheet({
-    title: 'Tính vào báo cáo', f: { excl: l.some(t => (t.type === 'in' || t.type === 'out') && !t.excl) ? 'y' : 'n' }, saveLabel: 'Đổi',
+    title: 'Tính vào báo cáo', f: { excl: l.some(t => (t.type === 'in' || t.type === 'out') && !t.excl) ? 'y' : 'n' }, saveLabel: 'Đổi', foot: true,
     view: f => `<div class="stack"><label class="f"><span>${num(ids.length)} khoản đã chọn</span><select data-re data-f="excl">${opts([['y', 'Không tính vào báo cáo, ngân sách'], ['n', 'Có tính vào báo cáo, ngân sách']], f.excl)}</select></label>${sum(get(f), 'chuyển tiền và vay nợ vốn không tính vào báo cáo.')}</div>`,
-    save: f => apply(get(f), ids, n => f.excl === 'y' ? `Đã bỏ ${n} khoản khỏi báo cáo` : `Đã tính lại ${n} khoản vào báo cáo`),
+    save: f => apply('excl', get(f), n => f.excl === 'y' ? `Đã bỏ ${n} khoản khỏi báo cáo` : `Đã tính lại ${n} khoản vào báo cáo`),
   });
 }
 async function bulkDel() {
@@ -231,6 +248,10 @@ Object.assign(ACT, {
   },
   calToggle: () => save([setMeta('calHidden', !meta('calHidden', true))]),
   month: d => setPer(L.shiftPeriod(period(), +d.n)),
+  nowMonth: () => setPer(L.periodOf(today(), 'month')),
+  moreRows: () => { limit += STEP; $('#book').innerHTML = bookBody(); },
+  /** Mở Sổ tháng này, bỏ tìm và lọc. id: chỉ xem một nguồn. */
+  seeBook: d => { bookNow(); U.filter = d.id || ''; ACT.tab({ k: 'book', top: 1 }); },
   perMonth: () => pickPeriod('u:month'),
   filterForm,
   unfilter: ({ k }) => {
