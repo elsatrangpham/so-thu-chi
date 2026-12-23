@@ -7,7 +7,7 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
   c.on('request', r => { if (!r.url().startsWith(new URL(BASE).origin) && !/^(data|blob):/.test(r.url())) ext.push(r.url()); });
   await p.clock.setFixedTime(new Date('2026-12-23T10:00:00')); await p.goto(BASE); await p.waitForSelector('text=Thêm nguồn tiền');
   const T = () => p.locator('dialog').last(), n = () => p.locator('dialog').count(), w = (t = 100) => p.waitForTimeout(t), shot = k => p.screenshot({ path: D + k + '.png' });
-  const main = () => p.innerText('main'), close = async () => { while (await n()) await T().locator('[data-act=close]').click(); }, tab = async k => { await close(); await p.click(`nav [data-k=${k}]`); };
+  const main = () => p.innerText('main'), close = async () => { while (await n()) await T().locator('[data-act=close],[data-ask=yes]').click(); }, tab = async k => { await close(); await p.click(`nav [data-k=${k}]`); };
   const title = () => T().locator('.bar h2').innerText(), dot = () => p.locator('nav [data-k=more] u').count();
   const db = () => p.evaluate(async () => { const { all, STORES } = await import('./js/db.js'); return JSON.stringify(STORES.map(all)); });
   const over = async k => assert(await p.evaluate(() => [document.documentElement, ...document.querySelectorAll('dialog')].every(e => e.scrollWidth <= innerWidth)), 'tràn ' + k);

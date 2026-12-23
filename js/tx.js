@@ -1,7 +1,8 @@
 import * as L from './logic.js';
 import { S, all, uid, meta, setMeta } from './db.js';
-import { $, esc, money, dmy, today, dirOf, DEBT, U, sheets, txns, counts, srcs, dailySrcs, srcName, catName, cats, label, lastCount, toast, save, sheet, moneyIn, calcKey, field, opts, seg, srcSelect, ACT } from './core.js';
+import { $, esc, money, dmy, today, dirOf, DEBT, U, sheets, txns, counts, srcs, dailySrcs, srcName, catName, cats, label, lastCount, toast, save, invert, sheet, moneyIn, field, opts, seg, srcSelect, ACT, at, ask } from './core.js';
 import { book } from './book.js';
+import { countBox, giveBack } from './counted.js';
 
 export async function newCat(kind, set) {
   const name = prompt(kind === 'in' ? 'Tên nhóm thu mới' : 'Tên nhóm chi mới')?.trim();
@@ -10,14 +11,21 @@ export async function newCat(kind, set) {
   const c = old || { id: uid(), name, kind };
   if (old || await save([['cats', 'put', c]])) set(c.id);
 }
-export function catPicker(f, kind) {
+/** Giá trị gặp nhiều nhất trong 90 ngày gần đây, nhiều trước. */
+function most(get) {
   const use = new Map(), lim = L.addDays(today(), -90);
-  for (const t of txns()) if (t.type === kind && t.date >= lim) use.set(t.cat, (use.get(t.cat) || 0) + 1);
-  const top = [...use].sort((a, b) => b[1] - a[1]).map(x => x[0]).filter(id => S.cats.has(id)).slice(0, 6);
-  return `<div class="f"><span>Nhóm</span>${top.length ? `<div class="chips">${top.map(id => `<button type="button" data-act="set" data-k="cat" data-v="${esc(id)}" aria-pressed="${f.cat === id}">${esc(catName(id))}</button>`).join('')}</div>` : ''}<select data-f="cat" data-re aria-label="Nhóm">${opts([['', 'Chọn nhóm'], ...cats(kind).map(c => [c.id, c.name]), ['+', 'Tạo nhóm mới…']], f.cat)}</select></div>`;
+  for (const t of txns()) { const k = t.date >= lim && get(t); if (k) use.set(k, (use.get(k) || 0) + 1); }
+  return [...use].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+}
+export function catPicker(f, kind) {
+  const top = most(t => t.type === kind && t.cat).filter(id => S.cats.has(id)).slice(0, 6);
+  const pick = name => `<select data-f="cat" data-re aria-label="Nhóm">${opts([['', name], ...cats(kind).map(c => [c.id, c.name]), ['+', 'Tạo nhóm mới…']], f.cat)}</select>`;
+  if (!top.length) return `<div class="f"><span>Nhóm</span>${pick('Chọn nhóm')}</div>`;
+  const other = f.cat && !top.includes(f.cat) ? catName(f.cat) : '';
+  return `<div class="f"><div class="chips" role="group" aria-label="Nhóm">${top.map(id => `<button type="button" data-act="set" data-k="cat" data-v="${esc(id)}" aria-pressed="${f.cat === id}">${esc(catName(id))}</button>`).join('')}<span class="other ${other ? 'on' : ''}"><span aria-hidden="true">${esc(other || 'Nhóm khác')}</span>${pick('Nhóm khác')}</span></div></div>`;
 }
 export const major = t => DEBT[t] ? 'debt' : t;
-const personIn = f => `<input data-f="person" list="people" autocomplete="off" value="${esc(f.person)}"><datalist id="people">${L.people(txns()).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+const personIn = (f, name = 'Với ai') => `<input data-f="person" aria-label="${name}" list="people" autocomplete="off" value="${esc(f.person)}"><datalist id="people">${L.people(txns()).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
 /** Ô "Với ai" của khoản thu chi, không bắt buộc. */
 export const withField = f => f.type === 'in' || f.type === 'out' ? field('Với ai (không bắt buộc)', personIn(f)) : '';
 /** Chọn khoản gốc cho lần thu nợ hoặc trả nợ. Chỉ hiện khoản của đúng người đang nhập. */
@@ -29,35 +37,61 @@ export function loanOpts(f) {
     .sort((a, b) => (b.left > 0) - (a.left > 0) || (a.t.date < b.t.date ? 1 : -1))
     .map(({ t, left }) => [t.id, `${dmy(t.date)}: ${money(t.amount)}, ${left > 0 ? `còn ${money(left)}` : 'đã trả đủ'}${t.note ? ` (${t.note.slice(0, 30)})` : ''}`]);
 }
-const loanField = f => { const l = loanOpts(f); return l.length ? field(f.type === 'collect' ? 'Thu cho khoản đã cho vay' : 'Trả cho khoản đã vay', `<select data-f="loan">${opts([['', 'Chưa gắn khoản nào'], ...l], f.loan || '')}</select>`) : ''; };
-export function txFields(f) {
-  const m = major(f.type), dir = dirOf({ ...f, amount: 1 });
+const loanField = f => { const l = loanOpts(f); return l.length ? field(f.type === 'collect' ? 'Thu cho khoản đã cho vay' : 'Trả cho khoản đã vay', `<select data-f="loan">${opts([['', 'Chưa rõ trả cho khoản nào'], ...l], f.loan || '')}</select>`) : ''; };
+const WHO = { lend: 'Cho ai vay', borrow: 'Vay của ai', collect: 'Ai trả', repay: 'Trả cho ai' };
+const pays = f => f.type === 'collect' || f.type === 'repay';
+const owes = (type, name, left) => type === 'collect' ? `${name} còn nợ ${money(left)}` : `Bạn còn nợ ${name} ${money(left)}`;
+/** Câu cho biết người đang nhập còn nợ bao nhiêu, chỉ ở Thu nợ và Trả nợ. */
+function owedLine(f) {
+  if (!pays(f) || !f.person?.trim()) return '';
+  const p = L.owedBy(txns(), f.type, f.id).find(p => L.personKey({ person: p.name }) === L.personKey(f));
+  return p ? owes(f.type, esc(p.name), p.left) : f.type === 'collect' ? 'Người này không còn nợ khoản nào' : 'Bạn không còn nợ người này';
+}
+/** Nút tên những người đang nợ, bấm là điền luôn tên và số tiền. */
+const owedChips = f => { const l = pays(f) ? L.owedBy(txns(), f.type, f.id).slice(0, 6) : []; return l.length ? `<div class="chips">${l.map(p => `<button type="button" data-act="who" data-name="${esc(p.name)}" aria-pressed="${L.personKey({ person: p.name }) === L.personKey(f)}">${esc(p.name)} <span class="n">${money(p.left)}</span></button>`).join('')}</div>` : ''; };
+/** date: ô ngày của form ghi khoản. Khoản định kỳ không có. */
+export function txFields(f, date = '') {
+  const m = major(f.type), dir = dirOf({ ...f, amount: 1 }), pair = (a, b) => b ? `<div class="two">${a}${b}</div>` : a;
+  const src = field(dir > 0 ? 'Nguồn nhận tiền' : 'Nguồn bị trừ tiền', srcSelect('src', f.src));
   return `${seg('type', m, [['out', 'Chi'], ['in', 'Thu'], ['xfer', 'Chuyển'], ['debt', 'Vay nợ']])}
   ${m === 'debt' ? seg('type', f.type, Object.entries(DEBT)) : ''}
-  <div class="card top amount ${dir > 0 ? 'plus' : dir < 0 ? 'minus' : ''}"><p class="sub">Số tiền</p>${moneyIn('amount', f.amount, { big: true, calc: f.amountExpr || '' })}</div>
-  ${m === 'xfer' ? field('Từ nguồn', srcSelect('src', f.src, false)) + field('Đến nguồn', srcSelect('dst', f.dst, false)) : field({ in: 'Nguồn nhận tiền', borrow: 'Nguồn nhận tiền', collect: 'Nguồn nhận tiền' }[f.type] || 'Nguồn bị trừ tiền', srcSelect('src', f.src))}
+  <div class="card top amount ${dir > 0 ? 'plus' : dir < 0 ? 'minus' : ''}">${moneyIn('amount', f.amount, { big: true })}</div>
   ${m === 'in' || m === 'out' ? catPicker(f, m) : ''}
-  ${m === 'debt' ? field('Người vay hoặc cho vay', personIn(f)) + `<div data-loan>${loanField(f)}</div>` : ''}`;
+  ${m === 'xfer' ? pair(field('Từ nguồn', srcSelect('src', f.src, false)), field('Đến nguồn', srcSelect('dst', f.dst, false))) + date : ''}
+  ${m === 'debt' ? `<div class="f"><span>${WHO[f.type]}</span>${date ? owedChips(f) : ''}${personIn(f, WHO[f.type])}<div class="sub" data-owed>${owedLine(f)}</div></div><div data-loan>${loanField(f)}</div>` : ''}
+  ${m === 'xfer' ? '' : pair(src, date)}`;
 }
 export function txChange(f, k, me, e) {
   if (k === 'type') { if (f.type === 'debt') f.type = 'lend'; if (f.cat && S.cats.get(f.cat)?.kind !== f.type) f.cat = ''; if (f.type === 'xfer' && f.src === '?') f.src = ''; }
-  if (k === 'person') { const x = $('[data-loan]', me.el); if (x) x.innerHTML = loanField(f); }
+  if (k === 'person') { const x = $('[data-loan]', me.el); if (x) { x.innerHTML = loanField(f); $('[data-owed]', me.el).innerHTML = owedLine(f); } }
   if (k === 'cat' && f.cat === '+' && e.type === 'change') { f.cat = ''; newCat(f.type, id => { f.cat = id; }).then(() => me.draw()); }
 }
 export function txCheck(f) {
-  if (!(f.amount > 0)) return f.amountExpr && L.calc(f.amountExpr).error || 'Nhập số tiền';
-  if (!f.src) return 'Chọn nguồn tiền';
-  if (f.type === 'xfer') { if (!f.dst) return 'Chọn nguồn đến'; if (f.src === f.dst) return 'Hai nguồn phải khác nhau'; }
-  if ((f.type === 'in' || f.type === 'out') && !f.cat) return 'Chọn nhóm';
-  if (DEBT[f.type] && !f.person?.trim()) return 'Nhập tên người vay hoặc cho vay';
+  if (!(f.amount > 0)) return at('amount', 'Nhập số tiền');
+  if ((f.type === 'in' || f.type === 'out') && !f.cat) return at('cat', 'Chọn nhóm');
+  if (DEBT[f.type] && !f.person?.trim()) return at('person', 'Nhập tên người vay hoặc cho vay');
+  if (!f.src) return at('src', 'Chọn nguồn tiền');
+  if (f.type === 'xfer') { if (!f.dst) return at('dst', 'Chọn nguồn đến'); if (f.src === f.dst) return at(['dst', 'src'], 'Hai nguồn phải khác nhau'); }
+}
+/** Thu hoặc trả nhiều hơn số còn nợ: câu hỏi lại, '' nếu không vượt. Khoản cũ không đổi số, loại và người thì không hỏi nữa. */
+function tooMuch(t, old) {
+  if (!pays(t) || (old && old.type === t.type && old.amount === t.amount && old.loan === t.loan && L.personKey(old) === L.personKey(t))) return '';
+  const p = L.owedBy(txns(), t.type, t.id).find(p => L.personKey({ person: p.name }) === L.personKey(t));
+  const loan = t.loan && L.loansOf(txns().filter(x => x.id !== t.id), t.type === 'collect' ? 'lend' : 'borrow').loans.find(x => x.t.id === t.loan);
+  if (!p) return t.type === 'collect' ? `${t.person} không còn nợ khoản nào. Vẫn lưu ${money(t.amount)}?` : `Bạn không còn nợ ${t.person}. Vẫn lưu ${money(t.amount)}?`;
+  if (t.amount > p.left) return `${owes(t.type, p.name, p.left)}. Số tiền đang ghi nhiều hơn ${money(t.amount - p.left)}. Vẫn lưu?`;
+  return loan && t.amount > loan.left ? `Khoản vay này chỉ còn ${money(Math.max(0, loan.left))}. Số tiền đang ghi nhiều hơn ${money(t.amount - Math.max(0, loan.left))}. Vẫn lưu?` : '';
 }
 export const clean = f => ({ type: f.type, amount: f.amount, src: f.src === '?' ? null : f.src, dst: f.type === 'xfer' ? f.dst : undefined, cat: f.type === 'in' || f.type === 'out' ? f.cat : undefined, person: f.type === 'xfer' ? undefined : f.person?.trim() || undefined, loan: L.linkOk(f, S.txns.get(f.loan)) ? f.loan : undefined, note: (f.note || '').trim() });
 /** Câu báo khi khoản nằm trước mốc đếm nên không đổi số dư, '' nếu không có gì cần báo. */
 export function countNote(t) {
-  const [id, c] = [t.src, t.dst].filter(Boolean).map(id => [id, lastCount(id)]).find(([, c]) => c && c.date >= t.date) || [];
-  if (!c) return '';
+  const fixed = id => t.counted?.find(b => b.src === id && b.date === t.date && b.by), ids = [t.src, t.dst].filter(Boolean);
+  const [id, c] = ids.map(id => [id, lastCount(id)]).find(([id, c]) => c && c.date >= t.date && !(c.date === t.date && fixed(id))) || [];
+  const day = d => d === today() ? 'hôm nay' : 'ngày ' + dmy(d), own = ids.find(fixed);
+  if (!c && own) return `Số đếm ${day(t.date)} của ${srcName(own)} thành ${money(lastCount(own).items[own])}.`;
+  if (!c) return t.date > today() ? `Ngày ${dmy(t.date)} mới tính vào số dư.` : '';
   return counts().filter(x => Number.isFinite(x.items[id])).every(x => x.date >= t.date)
-    ? `Khoản này không đổi số dư ${srcName(id)}, vì mốc đầu ${dmy(c.date)} đã gồm nó.` : `Số dư ${srcName(id)} giữ theo số đếm ${dmy(c.date)}, khoản này chỉ tính vào đối soát.`;
+    ? `Số dư ${srcName(id)} không đổi, vì số dư lúc bắt đầu (${dmy(c.date)}) đã gồm khoản này.` : `Số dư ${srcName(id)} không đổi, vì ${c.date === t.date ? `số đếm ${day(c.date)} đã gồm khoản này` : `${day(c.date)} đã đếm tiền`}.`;
 }
 /** Những lần trả và khoản định kỳ đang gắn vào khoản gốc o. */
 const linkedTo = o => [['txns', txns()], ['recurring', all('recurring')]].flatMap(([s, l]) => l.filter(x => x.loan === o.id && L.linkOk(x, o)).map(x => [s, x]));
@@ -66,48 +100,59 @@ function relink(old, t) {
   if (!old || (t.type === old.type && L.personKey(t) === L.personKey(old))) return [];
   const l = linkedTo(old);
   if (!l.length) return [];
-  if (t.type === old.type) return confirm(`Có ${l.length} lần trả hoặc khoản định kỳ đang gắn với khoản này. Đổi tên ở những chỗ đó thành ${t.person} luôn?`) ? l.map(([s, x]) => [s, 'put', { ...x, person: t.person }]) : null;
-  return confirm(`Có ${l.length} lần trả hoặc khoản định kỳ đang gắn với khoản này. Đổi loại thì chúng sẽ thành chưa gắn khoản nào. Tiếp tục?`) ? l.map(([s, x]) => [s, 'put', { ...x, loan: undefined }]) : null;
+  if (t.type === old.type) return confirm(`Có ${l.length} lần trả hoặc khoản định kỳ đang trả cho khoản này. Đổi tên ở những chỗ đó thành ${t.person} luôn?`) ? l.map(([s, x]) => [s, 'put', { ...x, person: t.person }]) : null;
+  return confirm(`Có ${l.length} lần trả hoặc khoản định kỳ đang trả cho khoản này. Đổi loại thì chúng sẽ thành chưa rõ trả cho khoản nào. Tiếp tục?`) ? l.map(([s, x]) => [s, 'put', { ...x, loan: undefined }]) : null;
 }
 /** rule: đang ghi một kỳ của khoản định kỳ này, lưu thì chuyển luôn sang kỳ sau. */
 export function txForm(pre = {}, rule) {
   const old = pre.id && S.txns.get(pre.id);
   if (!srcs().length && !old) return toast('Thêm nguồn tiền trước khi ghi khoản mới', 'Thêm', () => ACT.source({}));
-  const last = meta('lastSrc'), use = dailySrcs(), def = use.some(s => s.id === last) ? last : use.length === 1 ? use[0].id : '';
-  const f = { type: 'out', date: today(), src: def, dst: '', cat: '', note: '', person: '', excl: false, amount: null, ...pre };
+  const last = meta('lastSrc'), use = dailySrcs(), def = use.some(s => s.id === last) ? last : use.length === 1 ? use[0].id : most(t => use.some(s => s.id === t.src) && t.src)[0] || '';
+  const { has, ...from } = pre, mute = has && { src: pre.src, date: pre.date }; // has: số đếm ngày đó chắc chắn đã gồm khoản này
+  const f = { type: 'out', date: today(), src: def, dst: '', cat: '', note: '', person: '', excl: false, amount: null, ...from };
   if (old) f.src = old.src || '?';
-  const was = JSON.stringify(f);
+  const box = countBox(f, old, mute), was = JSON.stringify(f), dated = f => field('Ngày', `<input type="date" data-f="date" value="${esc(f.date)}">`);
   const s = sheet({
-    title: rule ? 'Ghi khoản định kỳ' : old ? 'Sửa khoản' : 'Ghi khoản mới', f, change: txChange,
-    view: f => `<div class="stack">${rule ? `<p class="sub">Chỉ đổi cho kỳ ${dmy(L.recurDate(rule))}. Khoản định kỳ đã đặt vẫn giữ nguyên.</p>` : ''}${txFields(f)}${field('Ngày', `<input type="date" data-f="date" value="${esc(f.date)}">`)}${field('Ghi chú', `<input data-f="note" value="${esc(f.note)}" autocomplete="off">`)}${withField(f)}
-      ${f.type === 'in' || f.type === 'out' ? `<label class="check"><input type="checkbox" data-f="excl" ${f.excl ? 'checked' : ''}>Không tính vào báo cáo và ngân sách</label>` : ''}
-      ${old ? '<button class="btn alt" data-act="dup">Nhân bản khoản này</button><button class="btn bad" data-act="del">Xoá khoản này</button>' : ''}</div>`,
+    title: rule ? 'Ghi khoản định kỳ' : old ? 'Sửa khoản' : 'Ghi khoản mới', f, change: (f, k, me, e) => { txChange(f, k, me, e); box.live(me); }, calm: old ? [] : ['type'],
+    view: f => `<div class="stack">${rule ? `<p class="sub">Chỉ đổi cho kỳ ${dmy(L.recurDate(rule))}. Khoản định kỳ đã đặt vẫn giữ nguyên.</p>` : ''}${txFields(f, dated(f))}${box.html()}${field('Ghi chú', `<input data-f="note" value="${esc(f.note)}" autocomplete="off">`)}
+      ${f.type === 'in' || f.type === 'out' ? `<details id="more" ${f.person?.trim() || f.excl ? 'open' : ''}><summary>Thêm chi tiết</summary><div class="stack">${withField(f)}<label class="check"><input type="checkbox" data-f="excl" ${f.excl ? 'checked' : ''}>Không tính vào báo cáo và ngân sách</label></div></details>` : ''}
+      <button class="btn" data-act="save2">Lưu</button>${old ? '<div class="two"><button class="btn bad" data-act="del">Xoá</button><button class="btn alt" data-act="dup">Nhân bản</button></div>' : ''}</div>`,
     acts: {
+      save2: (_, me) => $('.bar [data-act=save]', me.el).click(),
+      who: (d, me) => {
+        const l = L.owedBy(txns(), f.type, f.id), p = l.find(p => p.name === d.name);
+        // Số đang có là do bấm tên khác điền vào thì đổi theo, còn số tự gõ thì giữ.
+        if (f.amount == null || l.some(x => x.left === f.amount)) { f.amount = p.left; me.calc('amount'); }
+        const open = L.loansOf(p.txns, f.type === 'collect' ? 'lend' : 'borrow').loans.filter(x => x.left > 0);
+        f.person = p.name; f.loan = open.length === 1 ? open[0].t.id : ''; me.ok('person', 'amount'); me.draw();
+      },
       // Chưa sửa gì thì đóng form cũ; đang sửa dở thì để form cũ nằm dưới cho khỏi mất.
-      dup: (_, me) => { const { id, t, imp, key, ...x } = me.f; if (JSON.stringify(me.f) === was) me.close(); txForm({ ...x, date: today() }); },
+      dup: (_, me) => { const { id, t, imp, key, counted, ...x } = me.f; for (const k in x) if (k.startsWith('c:')) delete x[k]; if (JSON.stringify(me.f) === was) me.close(); txForm({ ...x, date: today() }); },
       del: async (_, me) => {
-        const l = linkedTo(old);
-        if (!await save([['txns', 'del', old.id], ...l.map(([s, x]) => [s, 'put', { ...x, loan: undefined }])])) return;
+        const l = linkedTo(old), g = giveBack([S.txns.get(old.id) || old]), back = invert(g.ops);
+        if (!await save([['txns', 'del', old.id], ...l.map(([s, x]) => [s, 'put', { ...x, loan: undefined }]), ...g.ops])) return;
         me.close();
-        toast(l.length ? `Đã xoá khoản. ${l.length} chỗ gắn với nó thành chưa gắn khoản nào.` : 'Đã xoá khoản', 'Hoàn tác', () => save([['txns', 'put', old], ...l.map(([s, x]) => [s, S[s].get(x.id)]).filter(([, x]) => x).map(([s, x]) => [s, 'put', { ...x, loan: old.id }])]));
+        toast((l.length ? `Đã xoá khoản. ${l.length} lần trả của nó thành chưa rõ trả cho khoản nào.` : g.note ? 'Đã xoá khoản.' : 'Đã xoá khoản') + g.note, 'Hoàn tác', () => save([['txns', 'put', old], ...back, ...l.map(([s, x]) => [s, S[s].get(x.id)]).filter(([, x]) => x).map(([s, x]) => [s, 'put', { ...x, loan: old.id }])]));
       },
     },
     save: async f => {
-      const err = txCheck(f) || (f.date ? '' : 'Chọn ngày');
+      const err = txCheck(f) || (f.date ? '' : at('date', 'Chọn ngày')) || box.check();
       if (err) return err;
       const t = { ...(old || { id: uid(), t: Date.now() }), ...clean(f), date: f.date, excl: (f.type === 'in' || f.type === 'out') && !!f.excl };
       const r = rule && S.recurring.get(rule.id);
       if (rule && r?.done !== rule.done) return 'Kỳ này đã được xử lý rồi';
+      const q = tooMuch(t, old);
+      if (q && !await ask(q, 'Vẫn lưu', 'Sửa lại')) return false;
       const more = relink(old, t);
       if (!more) return false;
-      if (!await save([['txns', 'put', t], ...more, ...(r ? [['recurring', 'put', { ...r, done: r.done + 1 }]] : t.src && !old ? [setMeta('lastSrc', t.src)] : [])])) return false;
-      const note = countNote(t);
-      setTimeout(() => r ? toast(`Đã ghi ngày ${dmy(t.date)}. ${note}`.trim(), 'Hoàn tác', () => save([['txns', 'del', t.id], ['recurring', 'put', r]])) : toast(note ? `Đã lưu. ${note}` : 'Đã lưu'));
+      const n = box.apply(t), back = invert(n.ops);
+      if (!await save([['txns', 'put', t], ...more, ...n.ops, ...(r ? [['recurring', 'put', { ...r, done: r.done + 1 }]] : t.src && !old ? [setMeta('lastSrc', t.src)] : [])])) return false;
+      const note = `${countNote(t)}${n.note}`.trim();
+      setTimeout(() => r ? toast(`Đã ghi ngày ${dmy(t.date)}. ${note}`.trim(), 'Hoàn tác', () => save([['txns', 'del', t.id], ['recurring', 'put', r], ...back])) : old ? toast(`Đã lưu thay đổi. ${note}`.trim()) : toast(`Đã ghi ${money(t.amount)}, ${label(t)}, ${srcName(t.src)}${t.dst ? ` → ${srcName(t.dst)}` : ''}. ${note}`.trim(), 'Sửa', () => S.txns.has(t.id) && txForm(S.txns.get(t.id))));
     },
   });
   if (!old && !pre.amount) $('.big', s.el)?.focus();
 }
 Object.assign(ACT, {
-  calc: calcKey,
   add: d => txForm({ ...(d.type && { type: d.type }), ...(U.tab === 'book' && U.calDay && !U.find && !sheets.length && { date: U.calDay }) }), tx: d => txForm(S.txns.get(d.id)),
 });

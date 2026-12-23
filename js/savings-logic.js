@@ -32,12 +32,30 @@ export function countEdits(counts, uid) {
   const now = new Map(), at = date => now.get(date) || counts.find(c => c.date === date), put = c => now.set(c.date, c);
   return {
     set(date, src, v) { const c = at(date) || { id: uid(), date, items: {} }; put({ ...c, items: { ...c.items, [src]: v } }); },
-    bump(date, src, by) { const c = at(date), v = c.items[src] + by; this.set(date, src, v); return v; },
-    drop(src) { for (const d of new Set([...counts.map(c => c.date), ...now.keys()])) { const c = at(d); if (!(src in c.items)) continue; const items = { ...c.items }; delete items[src]; const x = { ...c, items }; if (c.kept) { x.kept = { ...c.kept }; delete x.kept[src]; } put(x); } },
+    at,
+    /** Sửa số đếm và ghi lại dấu của lần sửa. auto: số app đang để đó (v) và đợt sửa (g). Người dùng đếm lại thì số khác v, lần sửa sau sang đợt mới, nên không trả nhầm phần của đợt cũ. */
+    bump(date, src, by) {
+      const c = at(date), a = c.auto?.[src], v = c.items[src] + by, g = a && a.v === c.items[src] ? a.g : uid();
+      put({ ...c, items: { ...c.items, [src]: v }, auto: { ...c.auto, [src]: { v, g } } });
+      return { date, src, by, now: v, g };
+    },
+    drop(src) { for (const d of new Set([...counts.map(c => c.date), ...now.keys()])) { const c = at(d); if (!(src in c.items)) continue; const items = { ...c.items }; delete items[src]; const x = { ...c, items }; if (c.kept) { x.kept = { ...c.kept }; delete x.kept[src]; } if (c.auto) { x.auto = { ...c.auto }; delete x.auto[src]; } put(x); } },
     ops: () => [...now.values()].map(c => Object.keys(c.items).length ? ['counts', 'put', c] : ['counts', 'del', c.id]),
   };
 }
+/** Lần sửa số đếm b còn nằm nguyên trong mốc c không. Bản ghi cũ chưa có đợt sửa thì so thẳng với số. */
+export const bumpHolds = (c, b) => { const v = c?.items[b.src], a = c?.auto?.[b.src]; return Number.isFinite(v) && (b.g ? a?.g === b.g && a.v === v : v === b.now); };
+/** Trả lại các lần sửa số đếm. Trả về những chỗ người dùng đã đếm lại nên không đụng vào. */
+export const takeBack = (E, bumps = []) => bumps.filter(b => {
+  const c = b.by && E.at(b.date);
+  if (!c || !Number.isFinite(c.items[b.src])) return false;
+  if (!bumpHolds(c, b)) return true;
+  E.bump(b.date, b.src, -b.by);
+});
 const day = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s), whole = n => Number.isSafeInteger(n) && n > 0;
+/** Phần số đếm nhớ trên khoản và trên mốc đếm. Bản sao lưu cũ không có thì hợp lệ. */
+export const validCounted = l => l == null || Array.isArray(l) && l.every(b => b && day(b.date) && typeof b.src === 'string' && Number.isSafeInteger(b.by) && (b.g == null || typeof b.g === 'string'));
+export const validAuto = a => a == null || typeof a === 'object' && !Array.isArray(a) && Object.values(a).every(x => x && Number.isSafeInteger(x.v) && typeof x.g === 'string');
 /** Kiểm tra một nguồn trong bản sao lưu. Nguồn thường hoặc bản cũ không có phần tiết kiệm thì luôn hợp lệ. */
 export function validSaving(s) {
   const base = b => b && day(b.date) && Number.isSafeInteger(b.amount);

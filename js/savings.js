@@ -2,7 +2,7 @@
 import * as L from './logic.js';
 import * as V from './savings-logic.js';
 import { S, uid } from './db.js';
-import { $, esc, money, dmy, today, txns, counts, srcs, srcName, cats, newest, plain, toast, save, invert, sheet, moneyIn, field, opts, seg, srcSelect, empty, txRow, badge, ACT } from './core.js';
+import { $, esc, money, dmy, today, txns, counts, srcs, srcName, cats, newest, plain, toast, save, invert, sheet, moneyIn, field, opts, seg, srcSelect, empty, txRow, badge, ACT, at } from './core.js';
 import { srcIcon, guessSrc } from './icons.js';
 import { iconField, iconLive, iconSheet, sameSource } from './sources.js';
 
@@ -35,12 +35,12 @@ function countAsk(f, parts, cs) {
     return `<div class="note plain tight">${c ? `<p>Số cuối ngày ${dmy(c.date)} của ${n} đang là <b class="n">${money(c.items[p.id])}</b>. Số này đã ${verb} khoản này chưa?</p>${seg(k, f[k], [['yes', `Đã ${verb}`], ['no', `Chưa ${verb}`]])}${f[k] === 'no' && p.by ? `<p>App sẽ sửa số đó thành <b class="n">${money(c.items[p.id] + p.by)}</b>.</p>` : ''}` : ''}${l ? `<p>Số dư ${n} giữ nguyên, vì số đếm ngày ${dmy(l.date)} đã gồm khoản này.</p>` : ''}</div>`;
   }).join('');
 }
-const countErr = (f, parts) => parts.some(p => p.id && p.by && sameDay(f.date, p.id) && !['yes', 'no'].includes(f['c:' + p.id])) ? 'Chọn xem số cuối ngày đã gồm khoản này chưa' : '';
+const countErr = (f, parts) => { const p = parts.find(p => p.id && p.by && sameDay(f.date, p.id) && !['yes', 'no'].includes(f['c:' + p.id])); return p && at('c:' + p.id, 'Chọn xem số cuối ngày đã gồm khoản này chưa'); };
 /** Sửa số đếm cho các nguồn trả lời "chưa", trả danh sách để sau này trả lại được. */
-const bumpAll = (E, f, parts) => parts.filter(p => p.id && p.by && f['c:' + p.id] === 'no' && sameDay(f.date, p.id)).map(p => ({ date: f.date, src: p.id, by: p.by, now: E.bump(f.date, p.id, p.by) }));
+const bumpAll = (E, f, parts) => parts.filter(p => p.id && p.by && f['c:' + p.id] === 'no' && sameDay(f.date, p.id)).map(p => E.bump(f.date, p.id, p.by));
 /** Trả lại số đếm đã sửa, trừ khi bạn đã đếm lại sau đó. Trả về các chỗ không trả lại được. */
-const unbump = (E, bumps = []) => bumps.filter(b => { if (sameDay(b.date, b.src)?.items[b.src] !== b.now) return true; E.bump(b.date, b.src, -b.by); });
-const leftover = l => l.length ? ` Số đếm ${srcName(l[0].src)} ngày ${dmy(l[0].date)} đã đổi sau đó, bạn kiểm tra lại.` : '';
+const unbump = V.takeBack;
+export const leftover = l => l.length ? ` Số đếm ${srcName(l[0].src)} ngày ${dmy(l[0].date)} đã đổi sau đó, bạn kiểm tra lại.` : '';
 const askBox = (f, parts, cs) => `<div data-ask class="stack">${countAsk(f, parts, cs)}</div>`;
 const liveAsk = (f, me, parts, cs) => { const el = $('[data-ask]', me.el); if (el) { const h = countAsk(f, parts, cs); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } } };
 const dateField = (name, k, v, extra = '') => field(name, `<input type="date" data-f="${k}" ${extra} value="${esc(v)}">`);
@@ -115,11 +115,11 @@ export function goalForm(id) {
     },
     save: async f => {
       const name = f.name.trim();
-      if (!name) return 'Nhập tên mục tiêu';
-      if (sameSource(name, id)) return 'Đã có nguồn tiền hoặc mục tiêu trùng tên';
-      if (!(f.target > 0)) return 'Nhập số tiền cần đạt';
-      if (f.end && !old && f.end <= today()) return 'Ngày kết thúc phải sau hôm nay';
-      if (f.hidden && !old?.hidden && balanceOf(id)) return `Mục tiêu còn ${money(balanceOf(id))}. Lấy hết tiền ra trước khi ẩn.`;
+      if (!name) return at('name', 'Nhập tên mục tiêu');
+      if (sameSource(name, id)) return at('name', 'Đã có nguồn tiền hoặc mục tiêu trùng tên');
+      if (!(f.target > 0)) return at('target', 'Nhập số tiền cần đạt');
+      if (f.end && !old && f.end <= today()) return at('end', 'Ngày kết thúc phải sau hôm nay');
+      if (f.hidden && !old?.hidden && balanceOf(id)) return at('hidden', `Mục tiêu còn ${money(balanceOf(id))}. Lấy hết tiền ra trước khi ẩn.`);
       // Mốc đầu ghi vào cuối ngày hôm qua, để tiền bỏ vào ngay hôm nay được tính đúng một lần.
       const base = old?.goal.base || { date: L.addDays(today(), -1), amount: f.start || 0 }, s = { ...old, id: id || uid(), name, kind: 'goal', icon: f.icon, noTotal: !!f.noTotal, hidden: !!f.hidden, order: old?.order ?? Date.now(), goal: { ...old?.goal, target: f.target, end: f.end || '', base } }, E = V.countEdits(counts(), uid);
       if (!old) E.set(base.date, s.id, base.amount);
@@ -133,19 +133,19 @@ function moveForm(id, dir) {
   if (!others.length) return toast('Thêm nguồn tiền trước đã', 'Thêm', () => ACT.source({}));
   const parts = f => [{ id: f.other, by: -dir * (f.amount || 0) }, { id, by: dir * (f.amount || 0) }];
   const box = sheet({
-    title: dir > 0 ? 'Bỏ tiền vào' : 'Lấy tiền ra', f: { amount: null, other: others.length === 1 ? others[0].id : '', date: today(), note: '' },
+    title: dir > 0 ? 'Bỏ tiền vào' : 'Lấy tiền ra', f: { amount: null, other: others.length === 1 ? others[0].id : '', date: today(), note: '' }, hints: () => L.amountHints(txns(), { type: 'xfer' }, today()),
     change: (f, k, me) => { if (['amount', 'other', 'date'].includes(k)) liveAsk(f, me, parts(f)); },
     view: f => `<div class="stack"><div class="card top amount"><p class="sub">${esc(s.name)}, đang có <span class="n">${money(balanceOf(id))}</span></p>${moneyIn('amount', f.amount, { big: true })}</div>${field(dir > 0 ? 'Lấy từ nguồn' : 'Chuyển về nguồn', `<select data-f="other">${opts([['', 'Chọn nguồn tiền'], ...others.map(x => [x.id, x.name])], f.other)}</select>`)}${dateField('Ngày', 'date', f.date, `max="${today()}"`)}${askBox(f, parts(f))}${field('Ghi chú', `<input data-f="note" autocomplete="off" value="${esc(f.note)}">`)}</div>`,
     save: async f => {
-      if (!(f.amount > 0)) return 'Nhập số tiền';
-      if (!f.other) return 'Chọn nguồn tiền';
+      if (!(f.amount > 0)) return at('amount', 'Nhập số tiền');
+      if (!f.other) return at('other', 'Chọn nguồn tiền');
       const first = V.goalInfo(txns(), counts(), id, 1, today()).first, have = balanceOf(id), p = parts(f), err = past(f.date);
-      if (err) return err;
-      if (first == null || f.date <= first) return `Mục tiêu bắt đầu theo dõi từ ${dmy(L.addDays(first || today(), 1))}. Chọn ngày từ đó trở đi.`;
-      if (dir < 0 && f.amount > have) return `Mục tiêu chỉ còn ${money(have)}`;
+      if (err) return at('date', err);
+      if (first == null || f.date <= first) return at('date', `Mục tiêu bắt đầu theo dõi từ ${dmy(L.addDays(first || today(), 1))}. Chọn ngày từ đó trở đi.`);
+      if (dir < 0 && f.amount > have) return at('amount', `Mục tiêu chỉ còn ${money(have)}`);
       if (countErr(f, p)) return countErr(f, p);
       const E = V.countEdits(counts(), uid), t = { id: uid(), t: Date.now(), type: 'xfer', amount: f.amount, src: dir > 0 ? f.other : id, dst: dir > 0 ? id : f.other, date: f.date, note: f.note.trim(), excl: false };
-      bumpAll(E, f, p);
+      t.counted = bumpAll(E, f, p); // để sau này sửa hay xoá khoản ở Sổ thì số đếm được trả lại
       return await doneOps([['txns', 'put', t], ...E.ops()], dir > 0 ? `Đã bỏ ${money(f.amount)} vào ${s.name}` : `Đã lấy ${money(f.amount)} từ ${s.name}`);
     },
   });
@@ -223,14 +223,14 @@ export function depForm(id) {
     },
     save: async f => {
       const name = f.name.trim(), rate = V.parseRate(f.rate), open = f.open;
-      if (!name) return 'Nhập tên sổ';
-      if (sameSource(name, id)) return 'Đã có nguồn tiền hoặc sổ trùng tên';
-      if (!(f.principal > 0)) return 'Nhập số tiền gửi';
-      if (!f.from) return 'Chọn nguồn tiền';
-      if (!shut && past(open)) return past(open);
-      if (!f.due) return 'Chọn ngày đáo hạn';
-      if (f.due <= open) return 'Ngày đáo hạn phải sau ngày gửi';
-      if (!rate) return 'Lãi suất phải lớn hơn 0 và dưới 100, ví dụ 5,5';
+      if (!name) return at('name', 'Nhập tên sổ');
+      if (sameSource(name, id)) return at('name', 'Đã có nguồn tiền hoặc sổ trùng tên');
+      if (!(f.principal > 0)) return at('principal', 'Nhập số tiền gửi');
+      if (!f.from) return at('from', 'Chọn nguồn tiền');
+      if (!shut && past(open)) return at('open', past(open));
+      if (!f.due) return at('due', 'Chọn ngày đáo hạn');
+      if (f.due <= open) return at(['due', 'open'], 'Ngày đáo hạn phải sau ngày gửi');
+      if (!rate) return at('rate', 'Lãi suất phải lớn hơn 0 và dưới 100, ví dụ 5,5');
       const s = { ...old, id: id || uid(), name, kind: 'deposit', icon: f.icon, noTotal: !!f.noTotal, hidden: !!old?.hidden, order: old?.order ?? Date.now() };
       const p = parts(f), q = ask(f), src = p[0]?.id || null;
       if (old && (shut || (f.principal === d0.principal && open === d0.open && src === (d0.from || null) && (!ans || f['c:' + src] === ans)))) return await save([['sources', 'put', { ...s, deposit: { ...d0, rate, due: f.due } }]]);
@@ -262,18 +262,18 @@ export function closeForm(id) {
     view: f => `<div class="stack"><h2>${esc(s.name)}</h2><div class="f"><span>Tiền lãi thật nhận</span>${moneyIn('interest', f.interest, { name: 'Tiền lãi thật nhận' })}</div><p class="sub">${i.matured ? 'Đang điền sẵn số ước tính, bạn sửa theo số ngân hàng trả.' : `Rút trước hạn thường được ít lãi hơn nhiều. Đợi tới ${dmy(d.due)} thì lãi dự kiến là ${money(i.interest)}. Không có lãi thì nhập 0.`}</p>
       ${field('Tiền về nguồn', srcSelect('to', f.to, false))}${dateField('Ngày tất toán', 'date', f.date, `min="${d.open}" max="${today()}"`)}${askBox(f, parts(f))}${field('Nhóm thu của tiền lãi', `<select data-f="cat">${opts([...(laiCat ? [] : [['+', 'Tiền lãi (tạo nhóm mới)']]), ...cats('in').map(c => [c.id, c.name])], f.cat)}</select>`)}<div class="card"><table class="sum" data-sum>${sum(f)}</table></div></div>`,
     save: async f => {
-      if (f.interest == null) return 'Nhập tiền lãi thật nhận, không có thì nhập 0';
-      if (!f.to) return 'Chọn nguồn nhận tiền';
-      if (past(f.date)) return past(f.date);
-      if (f.date < d.open) return `Ngày tất toán không được trước ngày gửi ${dmy(d.open)}`;
+      if (f.interest == null) return at('interest', 'Nhập tiền lãi thật nhận, không có thì nhập 0');
+      if (!f.to) return at('to', 'Chọn nguồn nhận tiền');
+      if (past(f.date)) return at('date', past(f.date));
+      if (f.date < d.open) return at('date', `Ngày tất toán không được trước ngày gửi ${dmy(d.open)}`);
       const l = later(f.date, id), amount = back(f), p = parts(f);
       if (l) return `Sổ này có số đếm ngày ${dmy(l.date)}. Chọn ngày tất toán từ đó trở đi.`;
-      if (txns().some(t => (t.src === id || t.dst === id) && t.date > f.date)) return 'Sổ này còn khoản chuyển sau ngày tất toán. Chọn ngày muộn hơn.';
+      if (txns().some(t => (t.src === id || t.dst === id) && t.date > f.date)) return at('date', 'Sổ này còn khoản chuyển sau ngày tất toán. Chọn ngày muộn hơn.');
       if (amount < 0) return 'Sổ đang âm tiền. Kiểm tra lại các khoản chuyển của sổ.';
       const err = countErr(f, p);
       if (err) return err;
       const E = V.countEdits(counts(), uid), bumps = bumpAll(E, f, p), T = Date.now(), ops = [];
-      if (sameDay(f.date, id)) bumps.push({ date: f.date, src: id, by: -amount, now: E.bump(f.date, id, -amount) });
+      if (sameDay(f.date, id)) bumps.push(E.bump(f.date, id, -amount));
       const x = amount && { id: uid(), t: T, type: 'xfer', amount, src: id, dst: f.to, date: f.date, note: 'Tất toán', excl: false };
       let cat = f.cat;
       if (f.interest && cat === '+') { cat = uid(); ops.push(['cats', 'put', { id: cat, name: 'Tiền lãi', kind: 'in' }]); }

@@ -148,7 +148,7 @@ test('sửa nhiều khoản', () => {
 });
 test('tên tháng', () => { assert.equal(L.monthName('2026-12'), 'Tháng 12/2026'); assert.equal(L.periodOf('2026-02-15', 'month').label, 'Tháng 2/2026'); });
 test('máy tính trong ô số tiền', () => {
-  assert.equal(L.calcText('50000+20000'), '50.000+20.000'); assert.equal(L.calcText('-50.000 đ'), '50.000'); assert.equal(L.calcText('5+*3/0012'), '5×3÷12');
+  assert.equal(L.calcText('50000+20000'), '50.000 + 20.000'); assert.equal(L.calcText('-50.000 đ'), '50.000'); assert.equal(L.calcText('5+*3/0012'), '5 × 3 ÷ 12'); assert.equal(L.calcText('5+'), '5 +');
   for (const [s, v] of [['50.000+20.000×3', 110000], ['100.000÷3', 33333], ['100.000÷3×3', 100000], ['5÷2', 3], ['10−4−3', 3], ['100−10÷4+1', 99], ['7', 7], ['1.000.000÷7×7', 1000000]]) assert.equal(L.calc(s).value, v, s);
   for (const s of ['', '5+', '5+3×']) assert.equal(L.calc(s).part, true, s);
   assert.match(L.calc('5÷0').error, /chia/); assert.match(L.calc('5÷0×2').error, /chia/); assert.match(L.calc('5−5').error, /lớn hơn 0/); assert.match(L.calc('5−8').error, /lớn hơn 0/);
@@ -258,7 +258,7 @@ test('tiết kiệm: sửa mốc đếm gộp một lần ghi, kiểm tra bản 
   const V = await import('../js/savings-logic.js'); let n = 0;
   const cs = [{ id: 'c1', date: '2026-01-01', items: { a: 10, d: 0 }, kept: { d: 1, a: 2 } }, { id: 'c2', date: '2026-01-02', items: { d: 5 } }], E = V.countEdits(cs, () => 'n' + ++n);
   E.bump('2026-01-01', 'a', -4); E.drop('d'); E.set('2025-12-31', 'x', 7);
-  assert.deepEqual(E.ops(), [['counts', 'put', { id: 'c1', date: '2026-01-01', items: { a: 6 }, kept: { a: 2 } }], ['counts', 'del', 'c2'], ['counts', 'put', { id: 'n1', date: '2025-12-31', items: { x: 7 } }]]);
+  assert.deepEqual(E.ops(), [['counts', 'put', { id: 'c1', date: '2026-01-01', items: { a: 6 }, kept: { a: 2 }, auto: { a: { v: 6, g: 'n1' } } }], ['counts', 'del', 'c2'], ['counts', 'put', { id: 'n2', date: '2025-12-31', items: { x: 7 } }]]);
   assert.equal(cs[0].items.a, 10);
   const base = { date: '2026-01-01', amount: 0 };
   assert.equal(V.validSaving({ kind: 'bank' }), true); assert.equal(V.validSaving({ kind: 'goal' }), false); assert.equal(V.validSaving({ kind: 'goal', goal: { target: 5, base } }), true);
@@ -390,7 +390,35 @@ test('tên trong ghi chú tự động của Money Lover', () => {
   for (const [n, t, v] of [['Cô Bình 💐 trả nợ', 'collect', 'Cô Bình'], ['Anh Hai ❤️ trả nợ', 'collect', 'Anh Hai'], ['Hoa Lớp Trưởng (Tổ 2) 🥟 trả nợ', 'collect', 'Hoa Lớp Trưởng (Tổ 2)'], ['Lan ❤️ trả nợ tiền vở', 'collect', 'Lan'], ['Trả cho Mèo Mun 🐱', 'repay', 'Mèo Mun'],
     ['Ai đó trả nợ', 'collect', ''], ['Trả cho ai đó', 'repay', ''], ['Mua gạo', 'lend', null], ['Tiền trả nợ', 'collect', null], ['trả nợ', 'collect', null], ['Lan trả nợ', 'lend', null]]) assert.equal(C.autoName(n, t), v, n);
 });
+test('máy tính: số âm, dấu phẩy thập phân, số dán', () => {
+  assert.equal(L.calcText('-50000+20000', true), '−50.000 + 20.000'); assert.equal(L.calc('−50.000 + 20.000', true).value, -30000); assert.equal(L.calc('5−5', true).value, 0); assert.equal(L.calcText('-', true), '−');
+  assert.equal(L.calcText('1,5,2*100000'), '1,52 × 100.000'); assert.equal(L.calc('100.000 × 1,5').value, 150000); assert.equal(L.calc('10 ÷ 2,5').value, 4); assert.equal(L.calc('1,5').value, 2); assert.equal(L.calc('45,').value, 45); assert.equal(L.calcText(','), '0,');
+  assert.equal(L.hasOp('−5'), false); assert.equal(L.hasOp('−5 + 1'), true); assert.equal(L.hasOp('1,5'), true); assert.equal(L.calcTrim('45.000 +'), '45.000'); assert.equal(L.calcTrim('−'), '−');
+  for (const [a, b] of [['1,250,000.00', '1250000,00'], ['1.250.000,5 đ', '1250000,5'], ['1.250.000', '1250000'], ['45,000', '45000'], ['1.5', '1,5'], ['-20.000', '-20000'], ['45.000 + 30.000', '45000+30000'], ['45.000.', '45000']]) assert.equal(L.pasteText(a), b, a);
+});
+test('số gợi ý: đúng nhóm trước, cùng loại sau, gần đây nặng điểm hơn', () => {
+  const now = '2026-12-23', X = (amount, cat, date, type = 'out') => ({ type, amount, cat, date });
+  const l = [X(35, 'an', '2026-12-20'), X(35, 'an', '2026-12-19'), X(50, 'an', '2026-12-18'), X(99, 'xe', '2026-12-18'), X(99, 'xe', '2026-12-18'), X(99, 'xe', '2026-12-18'), X(7, 'an', '2020-01-01'), X(7, 'an', '2020-01-01'), X(1000, 'l', '2026-12-18', 'in'), X(13, 'adj-out', now)];
+  assert.deepEqual(L.amountHints(l, { type: 'out' }, now), [99, 35, 50, 7]); assert.deepEqual(L.amountHints(l, { type: 'out', cat: 'an' }, now), [35, 50, 7, 99]); assert.deepEqual(L.amountHints(l, { type: 'xfer' }, now), []); assert.equal(L.amountHints(l, { type: 'out' }, now, 2).length, 2);
+});
+test('ai đang nợ bao nhiêu, không tính khoản đang sửa', () => {
+  const X = (id, type, amount, person) => ({ id, type, amount, person, date: '2026-12-01' }), l = [X('1', 'lend', 100, 'An'), X('2', 'collect', 40, 'an'), X('3', 'lend', 90, 'Bình'), X('4', 'borrow', 70, 'An')];
+  assert.deepEqual(L.owedBy(l, 'collect').map(p => [p.name, p.left]), [['Bình', 90], ['An', 60]]); assert.deepEqual(L.owedBy(l, 'collect', '2').map(p => p.left), [100, 90]); assert.deepEqual(L.owedBy(l, 'repay').map(p => p.left), [70]);
+});
+test('sửa số đếm theo khoản: trả lại đúng dù bỏ theo thứ tự nào, không đụng số đã đếm lại', async () => {
+  const V = await import('../js/savings-logic.js'), D = '2026-12-23'; let n = 0, cs = [{ id: 'c', date: D, items: { a: 100, b: 9 } }];
+  const go = fn => { const E = V.countEdits(cs, () => 'g' + ++n), r = fn(E); for (const [, , c] of E.ops()) cs = cs.map(x => x.id === c.id ? c : x); return r; }, v = () => cs[0].items.a;
+  const x = go(E => E.bump(D, 'a', -10)), y = go(E => E.bump(D, 'a', -5)); assert.equal(v(), 85); assert.equal(x.g, y.g);
+  assert.deepEqual(go(E => V.takeBack(E, [x])), []); assert.equal(v(), 95); // bỏ khoản ghi trước vẫn trả đúng
+  cs = [{ ...cs[0], items: { ...cs[0].items, a: 50 } }]; // đếm lại
+  assert.equal(V.bumpHolds(cs[0], y), false); assert.deepEqual(go(E => V.takeBack(E, [y])), [y]); assert.equal(v(), 50);
+  const z = go(E => E.bump(D, 'a', 7)); assert.notEqual(z.g, y.g); assert.deepEqual(go(E => V.takeBack(E, [y, z])), [y]); assert.equal(v(), 50); assert.equal(cs[0].items.b, 9);
+  assert.deepEqual(go(E => V.takeBack(E, [{ date: D, src: 'a', by: 0 }, { date: '2020-01-01', src: 'a', by: 5, g: 'g1' }])), []); assert.equal(v(), 50);
+  assert.deepEqual(go(E => V.takeBack(E, [{ date: D, src: 'b', by: 4, now: 9 }])), []); assert.equal(cs[0].items.b, 5); // bản ghi cũ của sổ tiết kiệm
+  assert.equal(V.validCounted(undefined), true); assert.equal(V.validCounted([x, { date: D, src: 'a', by: 0 }]), true); assert.equal(V.validCounted([{ src: 'a' }]), false); assert.equal(V.validCounted({}), false);
+  assert.equal(V.validAuto(undefined), true); assert.equal(V.validAuto(cs[0].auto), true); assert.equal(V.validAuto({ a: 5 }), false);
 
+});
 test('kỳ hạn tiết kiệm: cuối tháng, năm nhuận, đoán lại kỳ hạn', async () => {
   const V = await import('../js/savings-logic.js');
   assert.deepEqual(V.TERMS.map(m => V.dueAfter('2027-08-31', m)), ['2027-09-30', '2027-11-30', '2028-02-29', '2028-08-31', '2029-08-31']);

@@ -2,7 +2,7 @@ import * as L from './logic.js';
 import * as C from './csv.js';
 import { validBudget } from './limits.js';
 import { whenOpen } from './lock.js';
-import { validSaving } from './savings-logic.js';
+import { validSaving, validCounted, validAuto } from './savings-logic.js';
 import { S, all, replaceAll, setMeta, STORES } from './db.js';
 import { $, esc, today, DEBT, UNIT, isIOS, txns, srcs, srcName, cats, catName, newest, toast, save, refresh, sheet, field, opts, ACT } from './core.js';
 
@@ -29,8 +29,8 @@ export function validBackup(d) {
   const pos = n => Number.isSafeInteger(n) && n > 0, obj = o => o && typeof o === 'object' && !Array.isArray(o);
   const str = x => x == null || typeof x === 'string', maybe = (v, ok) => v == null || ok(v); // trường mới, bản sao lưu cũ không có
   return STORES.every(s => Array.isArray(d[s]) && d[s].every(o => obj(o) && typeof o.id === 'string'))
-    && d.txns.every(t => ['in', 'out', 'xfer', ...Object.keys(DEBT)].includes(t.type) && pos(t.amount) && isDate(t.date) && str(t.person) && str(t.loan))
-    && d.counts.every(c => isDate(c.date) && obj(c.items) && Object.values(c.items).every(Number.isSafeInteger))
+    && d.txns.every(t => ['in', 'out', 'xfer', ...Object.keys(DEBT)].includes(t.type) && pos(t.amount) && isDate(t.date) && str(t.person) && str(t.loan) && validCounted(t.counted))
+    && d.counts.every(c => isDate(c.date) && obj(c.items) && Object.values(c.items).every(Number.isSafeInteger) && validAuto(c.auto))
     && d.sources.every(s => maybe(s.noTotal, x => typeof x === 'boolean') && maybe(s.goal, obj) && maybe(s.deposit, obj) && validSaving(s))
     && [...d.sources, ...d.cats].every(x => typeof x.name === 'string' && str(x.icon)) && d.budgets.every(validBudget)
     && d.recurring.every(r => isDate(r.start) && UNIT[r.unit] && pos(r.every) && Number.isSafeInteger(r.done) && pos(r.amount) && maybe(r.until, isDate) && maybe(r.times, pos));

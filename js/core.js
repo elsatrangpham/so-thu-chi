@@ -2,6 +2,9 @@
 import * as L from './logic.js';
 import { S, all, commit } from './db.js';
 import { GLYPH, catIcon } from './icons.js';
+import { moneyIn, formatMoney, readMoney, showCalc, calcError, hide, redraw } from './keypad.js';
+
+export { moneyIn };
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -66,37 +69,95 @@ export async function save(ops) {
 export const invert = ops => ops.map(([s, op, v]) => { const id = op === 'put' ? v.id : v, was = S[s].get(id); return was ? [s, 'put', was] : [s, 'del', id]; });
 export function refresh() { render(); sheets.forEach(s => s.live && s.draw()); }
 
-/** Mở một màn hình phủ. view(f) trả HTML, f giữ giá trị ô nhập có data-f. live: tự vẽ lại khi dữ liệu đổi. */
-export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', acts = {}, live = false, change }) {
+/** Hỏi một câu hai lựa chọn, trả true khi chọn yes. */
+export const ask = (msg, yes, no) => new Promise(ok => {
+  const el = document.createElement('dialog'), end = v => { el.close(); el.remove(); ok(v); };
+  el.className = 'ask'; el.setAttribute('aria-label', msg);
+  el.innerHTML = `<p>${esc(msg)}</p><div class="two"><button class="btn alt" data-ask="yes">${esc(yes)}</button><button class="btn" data-ask="no">${esc(no)}</button></div>`;
+  el.addEventListener('cancel', e => { e.preventDefault(); end(false); });
+  el.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-ask]'); if (b) end(b.dataset.ask === 'yes'); });
+  document.body.append(el); el.showModal(); $('[data-ask=no]', el).focus({ preventScroll: true });
+});
+/** Lỗi ở ô k (hoặc nhiều ô, hiện ở ô đầu). Trả từ save() của sheet. */
+export const at = (k, msg) => ({ k: [k].flat(), msg });
+
+/** Mở một màn hình phủ. view(f) trả HTML, f giữ giá trị ô nhập có data-f. live: tự vẽ lại khi dữ liệu đổi.
+    save trả câu lỗi, hoặc at(ô, câu lỗi). hints(k): số gợi ý cho bàn phím. calm: các ô đổi mà không cần hỏi khi huỷ. */
+export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', acts = {}, live = false, change, hints, calm = [] }) {
   const el = document.createElement('dialog');
   el.innerHTML = `<div class="bar"><button class="link" data-act="close">${onSave ? 'Huỷ' : 'Đóng'}</button><h2>${esc(title)}</h2>${onSave ? `<button class="link" data-act="save">${saveLabel}</button>` : '<span></span>'}</div><div class="body"></div>`;
   el.setAttribute('aria-label', title);
-  const me = { el, f, live, draw() { const y = el.scrollTop; $('.body', el).innerHTML = view(f); el.scrollTop = y; }, close() { const i = sheets.indexOf(me); if (i >= 0) sheets.splice(i, 1); el.close(); el.remove(); } };
-  let busy = false;
+  let busy = false, err = null;
+  const ex = {}; // phép tính đang gõ ở từng ô số tiền
+  const find = k => el.querySelector(`[data-f="${CSS.escape(k)}"],[data-k="${CSS.escape(k)}"]`);
+  const me = {
+    el, f, live,
+    /** keep: đang mở bàn phím tiền thì giữ nguyên. Không thì chỉ giữ khi ô còn trống. */
+    draw(keep) {
+      const y = el.scrollTop, after = redraw(el, k => keep === true || f[k] == null), open = new Map([...el.querySelectorAll('details[id]')].map(d => [d.id, d.open]));
+      $('.body', el).innerHTML = view(f);
+      for (const [id, o] of open) { const d = $('#' + id, el); if (d) d.open = o; }
+      el.querySelectorAll('[data-money]').forEach(i => { if (ex[i.dataset.f]) { i.value = ex[i.dataset.f]; showCalc(i); } });
+      el.scrollTop = y; mark(); after();
+    },
+    close() { const i = sheets.indexOf(me); if (i >= 0) sheets.splice(i, 1); hide(); el.close(); el.remove(); },
+  };
+  el.hints = (k, neg) => hints ? hints(f, k) : f.type === undefined || neg ? [] : L.amountHints(txns(), f, today());
+  // Trống, 0 lần chọn và chưa có là như nhau: gõ rồi xoá đi thì không tính là đã đổi.
+  const snap = () => JSON.stringify(Object.entries(f).filter(([k, v]) => v != null && v !== '' && v !== false && !calm.includes(k)).sort(([a], [b]) => a < b ? -1 : 1)), was = snap();
+  // Màn chỉ để chọn (Lọc, Đổi, Gán...) thì đóng luôn.
+  const leave = async () => { if (busy) return; if (!onSave || !['Lưu', 'Tất toán'].includes(saveLabel) || snap() === was) return me.close(); busy = true; try { if (await ask('Bỏ những gì vừa nhập?', 'Bỏ', 'Nhập tiếp')) me.close(); } finally { busy = false; } };
+  const spot = i => i.closest('.f,.amount,.note') || i.closest('label') || i.parentElement;
+  function mark() {
+    el.querySelectorAll('.bad-in').forEach(x => x.remove());
+    el.querySelectorAll('[aria-invalid]').forEach(x => { x.removeAttribute('aria-invalid'); x.removeAttribute('aria-describedby'); });
+    if (!err) return;
+    const i = err.k.map(find).find(Boolean), p = document.createElement('p');
+    p.className = 'err bad-in'; p.id = 'bad-in'; p.setAttribute('role', 'alert'); p.textContent = err.msg;
+    if (!i) return void $('.bar h2', el).after(p);
+    i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', 'bad-in');
+    const d = i.closest('details'); if (d) d.open = true;
+    spot(i).append(p);
+    return i;
+  }
+  /** Form tự đổi giá trị ô k: bỏ lỗi và phép tính cũ của ô đó. */
+  me.ok = (...l) => l.forEach(k => ok(k)); me.calc = k => { delete ex[k]; };
+  function fail(e) {
+    hide(); $('#toast')?.remove();
+    err = typeof e === 'string' ? { k: [], msg: e } : e;
+    const i = mark();
+    if (!i) return;
+    spot(i).scrollIntoView({ block: 'center' });
+    // Ô chọn và ô ngày chỉ tô viền, vì đặt con trỏ vào có thể làm iPhone bật bảng chọn lên.
+    if (i.matches('textarea,input:not([type=date]):not([type=checkbox])')) i.focus({ preventScroll: true });
+  }
+  const ok = k => { if (err && (!err.k.length || err.k.includes(k))) { err = null; mark(); } };
   const read = e => {
     const i = e.target, k = i.dataset.f;
     if (!k) return;
-    if (i.dataset.money !== undefined) formatMoney(i);
-    if (i.dataset.calc !== undefined) f[k + 'Expr'] = showCalc(i);
-    f[k] = i.type === 'checkbox' ? i.checked : i.dataset.money !== undefined ? readMoney(i) : i.value;
+    const cash = i.dataset.money !== undefined;
+    if (cash) { formatMoney(i); ex[k] = showCalc(i); }
+    f[k] = i.type === 'checkbox' ? i.checked : cash ? readMoney(i) : i.value;
+    ok(k);
     change?.(f, k, me, e);
     if (i.dataset.re !== undefined && e.type === 'change') me.draw();
   };
   el.addEventListener('input', read); el.addEventListener('change', read);
-  el.addEventListener('cancel', e => { e.preventDefault(); me.close(); });
+  el.addEventListener('cancel', e => { e.preventDefault(); if (el.classList.contains('kp')) hide(); else leave(); });
   el.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
     e.stopPropagation();
     const a = b.dataset.act;
-    if (a === 'close') return me.close();
-    if (a === 'set') { f[b.dataset.k] = b.dataset.v; change?.(f, b.dataset.k, me, e); return me.draw(); }
-    if (a === 'sign') { const i = b.parentElement.querySelector('input'); i.value = i.value.startsWith('−') ? i.value.slice(1) : '−' + i.value; return i.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (a === 'close') return leave();
+    if (a === 'set') { f[b.dataset.k] = b.dataset.v; ok(b.dataset.k); change?.(f, b.dataset.k, me, e); return me.draw(b.dataset.k === 'type'); }
     if (a === 'save') {
       if (busy) return;
       busy = true;
-      try { const err = await onSave(f, me); if (typeof err === 'string') toast(err); else if (err !== false) me.close(); }
-      finally { busy = false; }
+      try {
+        const i = [...el.querySelectorAll('[data-money]')].find(calcError), r = i ? at(i.dataset.f, calcError(i)) : await onSave(f, me);
+        if (typeof r === 'string' || r?.msg) fail(r); else if (r !== false) me.close();
+      } finally { busy = false; }
       return;
     }
     (acts[a] || ACT[a])?.(b.dataset, me);
@@ -104,54 +165,6 @@ export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', a
   document.body.append(el); sheets.push(me); me.draw(); el.showModal(); el.scrollTop = 0; document.activeElement?.blur?.();
   return me;
 }
-export function formatMoney(i) {
-  if (i.dataset.calc !== undefined) {
-    const eq = i.value.includes('='), n = L.calcLen(i.value.slice(i.selectionStart ?? i.value.length)), r = eq && L.calc(L.calcText(i.value));
-    i.value = r?.value ? moneyVal(r.value) : L.calcText(i.value);
-    let p = i.value.length, k = n;
-    while (p > 0 && k > 0) if (i.value[--p] !== '.') k--;
-    if (document.activeElement === i) i.setSelectionRange(p, p);
-    return;
-  }
-  const neg = i.value.startsWith('−') || i.value.startsWith('-');
-  const after = i.value.slice(i.selectionStart ?? i.value.length).replace(/\D/g, '').length;
-  const d = i.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 13);
-  i.value = (neg && i.dataset.signed !== undefined ? '−' : '') + d.replace(/\B(?=(\d{3})+$)/g, '.');
-  let p = i.value.length, k = after;
-  while (p > 0 && k > 0) if (/\d/.test(i.value[--p])) k--;
-  if (document.activeElement === i) i.setSelectionRange(p, p);
-}
-export const readMoney = i => { if (i.dataset.calc !== undefined && L.hasOp(i.value)) return L.calc(i.value).value ?? null; const d = i.value.replace(/\D/g, ''); return d ? (i.value.startsWith('−') ? -1 : 1) * Number(d) : null; };
-export const moneyVal = n => n == null ? '' : money(n).slice(0, -2);
-const calcLine = x => { const r = x && L.calc(x); return !x || r.part ? '' : r.error || '= ' + money(r.value); };
-function showCalc(i) {
-  const x = L.hasOp(i.value) ? i.value : '';
-  i.classList.toggle('expr', !!x);
-  $('output', i.closest('.calc')).textContent = calcLine(x);
-  return x;
-}
-/** Bấm + − × ÷ = cạnh ô số tiền: chèn dấu tại con trỏ, giữ bàn phím số đang mở. */
-export function calcKey({ k, op }, me) {
-  const i = $(`[data-calc][data-f="${k}"]`, me.el), on = document.activeElement === i;
-  if (op === '=') {
-    if (!L.hasOp(i.value)) return;
-    const r = L.calc(i.value);
-    if (r.error) return toast(r.error);
-    i.value = moneyVal(r.value);
-  } else {
-    const a = on ? i.selectionStart : i.value.length, z = on ? i.selectionEnd : a;
-    if (!on) i.focus();
-    i.value = i.value.slice(0, a) + op + i.value.slice(z); i.setSelectionRange(a + 1, a + 1);
-  }
-  i.dispatchEvent(new Event('input', { bubbles: true }));
-}
-document.addEventListener('mousedown', e => { if (e.target.closest?.('.ops')) e.preventDefault(); });
-/** calc: chuỗi biểu thức đang gõ (hoặc '') thì ô có thêm máy tính; biểu thức nằm ở f[k + 'Expr']. */
-export const moneyIn = (k, v, { big, signed, name = 'Số tiền', calc } = {}) => {
-  if (calc !== undefined) return `<div class="calc"><div class="amt"><input data-f="${esc(k)}" data-money data-calc class="${big ? 'big' : ''} ${calc ? 'expr' : ''}" inputmode="numeric" autocomplete="off" aria-label="${esc(name)}" placeholder="0" value="${esc(calc || moneyVal(v))}"></div><div class="ops" role="group" aria-label="Máy tính">${[['+', 'Cộng'], ['−', 'Trừ'], ['×', 'Nhân'], ['÷', 'Chia'], ['=', 'Tính kết quả']].map(([o, n]) => `<button type="button" data-act="calc" data-k="${esc(k)}" data-op="${o}" aria-label="${n}">${o}</button>`).join('')}</div><output aria-live="polite">${calcLine(calc)}</output></div>`;
-  const x = `<div class="amt"><input data-f="${esc(k)}" data-money ${signed ? 'data-signed' : ''} class="${big ? 'big' : ''}" inputmode="numeric" autocomplete="off" aria-label="${esc(name)}" placeholder="0" value="${moneyVal(v)}"></div>`;
-  return signed ? `<div class="signed"><button type="button" data-act="sign" aria-label="Đổi dấu âm dương">±</button>${x}</div>` : x;
-};
 export const field = (name, html) => `<label class="f"><span>${name}</span>${html}</label>`;
 export const opts = (list, v) => list.map(([id, n]) => `<option value="${esc(id)}" ${id === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
 export const seg = (k, v, list) => `<div class="seg" role="group">${list.map(([id, n]) => `<button type="button" data-act="set" data-k="${k}" data-v="${id}" aria-pressed="${id === v}">${n}</button>`).join('')}</div>`;

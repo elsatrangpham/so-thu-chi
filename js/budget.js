@@ -1,7 +1,7 @@
 import * as L from './logic.js';
 import * as B from './limits.js';
 import { S, all, uid } from './db.js';
-import { $, esc, money, today, amt, byName, txns, srcs, srcName, catName, cats, toast, save, sheet, moneyIn, field, opts, ACT } from './core.js';
+import { $, esc, money, today, amt, byName, txns, srcs, srcName, catName, cats, toast, save, sheet, moneyIn, field, opts, ACT, at } from './core.js';
 
 const list = () => all('budgets').map(B.normBudget);
 const name = b => b.cat === '*' ? 'Tổng chi' : catName(b.cat);
@@ -58,9 +58,9 @@ export function budgetsView(unit) {
   });
 }
 
-/** at: một ngày trong kỳ đang xem. */
-export function budgetForm(id, at, unit = 'month', done) {
-  const raw = S.budgets.get(id), old = raw && B.normBudget(raw), day = at || today();
+/** on: một ngày trong kỳ đang xem. */
+export function budgetForm(id, on, unit = 'month', done) {
+  const raw = S.budgets.get(id), old = raw && B.normBudget(raw), day = on || today();
   const p0 = old && B.budgetPeriod(old, day), cur = old && B.stepAt(old, p0.from), m = L.periodOf(today(), 'month');
   const f = old ? { cat: old.cat, src: old.src, unit: old.unit, from: old.from, to: old.to, amount: cur?.amount ?? null, repeat: cur?.repeat ?? true }
     : { cat: '', src: '', unit, from: today(), to: m.to, amount: null, repeat: true };
@@ -73,7 +73,7 @@ export function budgetForm(id, at, unit = 'month', done) {
   };
   const remove = async (next, me) => { if (await save([next ? ['budgets', 'put', next] : ['budgets', 'del', id]])) { me.close(); toast(next ? 'Đã xoá ngân sách từ kỳ này' : 'Đã xoá ngân sách', 'Hoàn tác', () => save([['budgets', 'put', raw]])); } };
   sheet({
-    title: old ? 'Sửa ngân sách' : 'Thêm ngân sách', f,
+    title: old ? 'Sửa ngân sách' : 'Thêm ngân sách', f, hints: () => [...new Set(list().flatMap(b => b.steps.map(s => s.amount)).filter(n => n > 0).reverse())].slice(0, 8),
     view: f => `<div class="stack">${old ? `<div><h2>${esc(name(old))}</h2><p class="sub">${esc(p0.label)} · ${old.src ? esc(srcName(old.src)) : 'Mọi nguồn tiền'}</p></div>${cur ? detail(B.budgetStatus(old, p0, cur.amount, txns(), today())) : ''}`
       : field('Khoản chi cần theo dõi', `<select data-f="cat" data-re>${opts([['', 'Chọn nhóm'], ['*', 'Tổng chi'], ...cats('out').map(c => [c.id, c.name])], f.cat)}</select>`)
       + field('Nguồn tiền', `<select data-f="src" data-re>${opts([['', 'Mọi nguồn tiền'], ...srcs().map(s => [s.id, s.name])], f.src)}</select>`)
@@ -85,11 +85,11 @@ export function budgetForm(id, at, unit = 'month', done) {
       ${!old ? '' : old.unit !== 'custom' && B.hasEarlier(old, p0.from) ? '<div><button class="btn bad" data-act="end">Xoá từ kỳ này trở đi</button><button class="btn bad" data-act="del">Xoá hẳn, cả các kỳ trước</button></div>' : '<button class="btn bad" data-act="del">Xoá ngân sách</button>'}</div>`,
     acts: { end: (_, me) => remove(B.endFrom(old, p0.from), me), del: (_, me) => remove(null, me) },
     save: async f => {
-      if (!f.cat) return 'Chọn nhóm chi hoặc Tổng chi';
-      if (!(f.amount > 0)) return 'Nhập hạn mức';
+      if (!f.cat) return at('cat', 'Chọn nhóm chi hoặc Tổng chi');
+      if (!(f.amount > 0)) return at('amount', 'Nhập hạn mức');
       const custom = f.unit === 'custom';
-      if (custom && (!f.from || !f.to)) return 'Chọn ngày bắt đầu và ngày kết thúc';
-      if (custom && f.from > f.to) return 'Ngày kết thúc phải từ ngày bắt đầu trở đi';
+      if (custom && (!f.from || !f.to)) return at(['from', 'to'], 'Chọn ngày bắt đầu và ngày kết thúc');
+      if (custom && f.from > f.to) return at(['to', 'from'], 'Ngày kết thúc phải từ ngày bắt đầu trở đi');
       if (old && !custom && cur && f.amount === cur.amount && !!f.repeat === cur.repeat) return true;
       const p = period(f), base = old || { id: uid(), cat: f.cat, src: f.src, unit: f.unit, steps: [] };
       const want = custom ? { ...base, from: f.from, to: f.to, steps: [] } : base, twin = list().find(b => b.id !== id && B.sameScope(b, want));

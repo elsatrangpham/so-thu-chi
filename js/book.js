@@ -1,6 +1,7 @@
 import * as L from './logic.js';
 import { S, meta, setMeta } from './db.js';
-import { $, esc, money, dmy, today, amt, DEBT, U, txns, counts, srcs, totalSrcs, whyBalance, srcName, catName, cats, newest, label, toast, save, sheet, moneyIn, field, opts, srcSelect, empty, txRow, inOut, PAGES, ACT, render, plain } from './core.js';
+import { $, esc, money, dmy, today, amt, DEBT, U, txns, counts, srcs, totalSrcs, whyBalance, srcName, catName, cats, newest, label, toast, save, invert, sheet, moneyIn, field, opts, srcSelect, empty, txRow, inOut, PAGES, ACT, render, plain } from './core.js';
+import { giveBack } from './counted.js';
 
 // ---------- khoảng thời gian ----------
 // Theo tháng thì dùng U.month. Kỳ khác nằm ở U.per và tự mất hiệu lực khi nơi khác đổi U.month (ví dụ sau khi nhập CSV).
@@ -171,10 +172,12 @@ const picked = ids => ids.map(i => S.txns.get(i)).filter(Boolean);
 /** Ghi một lượt các khoản đã sửa, kèm hoàn tác. */
 async function apply(r, ids, msg) {
   if (!r.put.length) return r.same ? 'Các khoản này vốn đã như vậy, không có gì để đổi' : 'Không có khoản nào đổi được';
-  const old = r.put.map(t => S.txns.get(t.id)), sel = U.sel;
+  const old = r.put.map(t => S.txns.get(t.id)), sel = U.sel, stay = new Map(r.put.map(t => [t.id, t])), on = (b, t) => [stay.get(t.id).src, stay.get(t.id).dst].includes(b.src);
+  // Đổi nguồn thì số đếm của nguồn cũ được trả lại, số đếm của nguồn mới coi như đã gồm khoản đó.
+  const g = giveBack(old, on), back = invert(g.ops);
   if (U.sel) U.sel = new Set();
-  if (!await save(r.put.map(t => ['txns', 'put', t]))) { U.sel = sel; return false; }
-  setTimeout(() => toast(`${msg(num(r.put.length))}${r.skip ? `, bỏ qua ${num(r.skip)}` : ''}`, 'Hoàn tác', () => save(old.map(t => ['txns', 'put', t]))));
+  if (!await save([...r.put.map(t => ['txns', 'put', t.counted ? { ...t, counted: t.counted.filter(b => on(b, t)) } : t]), ...g.ops])) { U.sel = sel; return false; }
+  setTimeout(() => toast(`${msg(num(r.put.length))}${r.skip ? `, bỏ qua ${num(r.skip)}` : ''}${g.note && '.' + g.note}`, 'Hoàn tác', () => save([...old.map(t => ['txns', 'put', t]), ...back])));
 }
 const sum = (r, why) => `<div class="note plain">Sẽ đổi <b>${num(r.put.length)}</b> khoản.${r.same ? ` ${num(r.same)} khoản vốn đã đúng.` : ''}${r.skip ? ` Bỏ qua ${num(r.skip)} khoản: ${why}` : ''}</div>`;
 export function sourceSheet(ids, title = 'Đổi nguồn tiền') {
@@ -209,9 +212,10 @@ function exclSheet(ids) {
 async function bulkDel() {
   const r = L.bulkDelete(txns(), U.sel), sel = U.sel, link = r.linked ? ` ${num(r.linked)} khoản trả nợ hoặc thu nợ đang gắn với các khoản này` : '';
   if (!r.n || !confirm(`Xoá ${num(r.n)} khoản đã chọn?${link ? link + ' vẫn được giữ, chỉ bỏ phần gắn.' : ''}`)) return;
+  const g = giveBack(picked([...sel])), back = invert(g.ops);
   U.sel = new Set();
-  if (!await save(r.ops)) { U.sel = sel; return; }
-  toast(`Đã xoá ${num(r.n)} khoản${r.linked ? `, bỏ gắn ${num(r.linked)} khoản trả nợ` : ''}`, 'Hoàn tác', () => save(r.undo));
+  if (!await save([...r.ops, ...g.ops])) { U.sel = sel; return; }
+  toast(`Đã xoá ${num(r.n)} khoản${r.linked ? `, bỏ gắn ${num(r.linked)} khoản trả nợ` : ''}${g.note && '.' + g.note}`, 'Hoàn tác', () => save([...r.undo, ...back]));
 }
 PAGES.book = book;
 Object.assign(ACT, {

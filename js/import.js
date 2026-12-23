@@ -2,6 +2,7 @@ import * as L from './logic.js';
 import * as C from './csv.js';
 import { S, all, uid, meta, setMeta } from './db.js';
 import { $, esc, dmy, today, amt, tint, dirOf, DEBT, KIND, U, sheets, txns, srcs, srcName as srcName0, toast, save, invert, sheet, field, opts, empty, label, ACT, render } from './core.js';
+import { giveBack } from './counted.js';
 import { book } from './book.js';
 import { pickFile, readFile } from './backup.js';
 import { sameSource } from './sources.js';
@@ -253,7 +254,7 @@ export const importsView = () => sheet({
     const l = txns().filter(t => t.imp === d.id), rest = txns().filter(t => t.imp !== d.id), uses = id => [...rest, ...all('recurring')].some(t => t.src === id || t.dst === id) || all('counts').some(c => id in c.items) || all('budgets').some(b => b.src === id);
     // Nguồn tạo lúc nhập mà chưa dùng vào việc gì khác thì bỏ theo
     const gone = (meta('imports', []).find(b => b.id === d.id)?.srcs || []).filter(id => S.sources.has(id) && !uses(id));
-    if (confirm(`Xoá ${l.length} khoản của lần nhập này, kể cả những khoản bạn đã sửa sau đó?${gone.length ? ` Nguồn tiền tạo lúc nhập cũng bị xoá: ${gone.map(srcName0).join(', ')}.` : ''}`)) await save([...l.map(t => ['txns', 'del', t.id]), ...gone.map(id => ['sources', 'del', id]), setMeta('imports', meta('imports', []).filter(b => b.id !== d.id))]);
+    if (confirm(`Xoá ${l.length} khoản của lần nhập này, kể cả những khoản bạn đã sửa sau đó?${gone.length ? ` Nguồn tiền tạo lúc nhập cũng bị xoá: ${gone.map(srcName0).join(', ')}.` : ''}`)) await save([...l.map(t => ['txns', 'del', t.id]), ...giveBack(l).ops, ...gone.map(id => ['sources', 'del', id]), setMeta('imports', meta('imports', []).filter(b => b.id !== d.id))]);
   } },
 });
 Object.assign(ACT, {

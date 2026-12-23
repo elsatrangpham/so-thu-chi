@@ -1,6 +1,7 @@
 import * as L from './logic.js';
 import { S, all, uid } from './db.js';
-import { $, esc, dmy, day, today, tint, dirOf, UNIT, srcs, srcName, label, toast, save, sheet, field, opts, seg, empty, ACT } from './core.js';
+import { $, esc, dmy, day, today, tint, dirOf, UNIT, srcs, srcName, label, toast, save, sheet, field, opts, seg, empty, ACT, at } from './core.js';
+import { mustAsk } from './counted.js';
 import { txFields, txChange, txCheck, txForm, withField, countNote, clean } from './tx.js';
 
 const soon = (a, b) => L.recurDate(a) < L.recurDate(b) ? -1 : 1;
@@ -9,6 +10,7 @@ const endText = r => r.times ? `còn ${Math.max(0, r.times - r.done)} kỳ` : r.
 // Xử lý xong thì kỳ sau hiện đúng chỗ cũ, nên bỏ qua cú chạm liền sau đó để không ghi nhầm hai kỳ.
 let quiet = 0;
 const once = fn => async d => { if (Date.now() < quiet) return; quiet = Infinity; try { await fn(S.recurring.get(d.id)); } finally { quiet = Date.now() + 500; } };
+const change = r => txForm({ type: r.type, amount: r.amount, src: r.src || '?', dst: r.dst || '', cat: r.cat || '', person: r.person || '', note: r.note || '', loan: r.loan, date: L.recurDate(r) }, r);
 export const recurView = () => sheet({
   title: 'Khoản định kỳ', live: true,
   view: () => {
@@ -20,8 +22,9 @@ export const recurView = () => sheet({
       ${ended.length ? `<section class="tight"><h2>Đã kết thúc</h2><div class="card list">${ended.map(r => row(r, r.done ? day(L.recurDate(r, r.done - 1)) : '')).join('')}</div></section>` : ''}</div>`;
   },
   acts: {
-    post: once(async r => { const date = L.recurDate(r), t = { ...clean(r), src: r.src, id: uid(), t: Date.now(), date, excl: false }; if (await save([['txns', 'put', t], ['recurring', 'put', { ...r, done: r.done + 1 }]])) toast(`Đã ghi ngày ${dmy(date)}. ${countNote(t)}`.trim(), 'Hoàn tác', () => save([['txns', 'del', t.id], ['recurring', 'put', r]])); }),
-    edit: d => { if (Date.now() < quiet) return; const r = S.recurring.get(d.id); txForm({ type: r.type, amount: r.amount, src: r.src || '?', dst: r.dst || '', cat: r.cat || '', person: r.person || '', note: r.note || '', loan: r.loan, date: L.recurDate(r) }, r); },
+    post: once(async r => { const date = L.recurDate(r), t = { ...clean(r), src: r.src, id: uid(), t: Date.now(), date, excl: false }; if (mustAsk(t)) return change(r); // kỳ rơi đúng ngày đã đếm
+      if (await save([['txns', 'put', t], ['recurring', 'put', { ...r, done: r.done + 1 }]])) toast(`Đã ghi ngày ${dmy(date)}. ${countNote(t)}`.trim(), 'Hoàn tác', () => save([['txns', 'del', t.id], ['recurring', 'put', r]])); }),
+    edit: d => { if (Date.now() >= quiet) change(S.recurring.get(d.id)); },
     skip: once(async r => { if (await save([['recurring', 'put', { ...r, done: r.done + 1 }]])) toast(`Đã bỏ qua kỳ ${dmy(L.recurDate(r))}`, 'Hoàn tác', () => save([['recurring', 'put', r]])); }),
   },
 });
@@ -35,16 +38,16 @@ export function ruleForm(id) {
   };
   const bad = f => {
     const every = Math.floor(+f.every), left = Math.floor(+f.left);
-    if (!f.next) return 'Chọn ngày kỳ tới';
-    if (!(every >= 1 && every <= 99)) return 'Số lần lặp phải từ 1 đến 99';
+    if (!f.next) return at('next', 'Chọn ngày kỳ tới');
+    if (!(every >= 1 && every <= 99)) return at('every', 'Số lần lặp phải từ 1 đến 99');
     if (old && L.recurEnded(old) && every === old.every && f.unit === old.unit && f.end === f.was.end && f.until === f.was.until && String(f.left) === String(f.was.left) && f.next === f.was.next) return; // sửa ghi chú của khoản đã kết thúc
-    if (f.end === 'until' && !f.until) return 'Chọn ngày kết thúc';
-    if (f.end === 'until' && f.until < f.next) return 'Ngày kết thúc phải từ ngày kỳ tới trở đi';
-    if (f.end === 'times' && !(left >= 1 && left <= 999)) return 'Số kỳ phải từ 1 đến 999';
+    if (f.end === 'until' && !f.until) return at('until', 'Chọn ngày kết thúc');
+    if (f.end === 'until' && f.until < f.next) return at(['until', 'next'], 'Ngày kết thúc phải từ ngày kỳ tới trở đi');
+    if (f.end === 'times' && !(left >= 1 && left <= 999)) return at('left', 'Số kỳ phải từ 1 đến 999');
   };
   const ahead = f => {
     const err = bad(f);
-    if (err) return `<p class="sub">${err}</p>`;
+    if (err) return `<p class="sub">${err.msg}</p>`;
     const l = L.recurNext(plan(f), 7);
     return l.length ? `<ol>${l.slice(0, 6).map(d => `<li class="n">${dmy(d)}</li>`).join('')}</ol>${l.length > 6 ? '<p class="sub">và các kỳ sau đó</p>' : '<p class="sub">Hết các kỳ này thì kết thúc.</p>'}` : '<p class="sub">Không còn kỳ nào.</p>';
   };
