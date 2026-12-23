@@ -15,7 +15,9 @@ async function run(mode, fn) {
     try {
       const d = db || await open();
       return await new Promise((ok, no) => {
-        const t = d.transaction(STORES, mode), res = fn(t);
+        const t = d.transaction(STORES, mode);
+        let res;
+        try { res = fn(t); } catch (e) { t.abort(); throw e; } // lỗi giữa chừng thì bỏ cả lượt, không để ghi dở
         t.oncomplete = () => ok(res);
         t.onerror = t.onabort = () => no(t.error || new Error('Bộ nhớ từ chối ghi'));
       });

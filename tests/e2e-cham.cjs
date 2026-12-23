@@ -38,7 +38,7 @@ const iso = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); retur
     const { p, c, T, go, w, n, act, up } = await open(DATA, { reducedMotion: 'no-preference' }), ghost = () => p.locator('.ghost').count(), back = () => T().locator('.bar [data-act=close]').innerText();
     const anim = () => p.evaluate(() => [...document.querySelectorAll('dialog')].at(-1).getAnimations().map(a => [a.animationName, a.effect.getTiming().duration]));
     await go('srcView', { id: 'tm' }); assert.deepEqual(await anim(), [['side', 220]]); assert.equal(await back(), 'Tổng quan'); assert.equal(await T().locator('.goback').getAttribute('aria-label'), 'Quay lại Tổng quan');
-    await go('source', { id: 'tm' }); assert.deepEqual(await anim(), [['rise', 240]]); assert.equal(await back(), 'Huỷ');
+    await go('goalNew'); assert.deepEqual(await anim(), [['rise', 240]]); assert.equal(await back(), 'Huỷ');
     await go('cats'); assert.equal(await back(), 'Quay lại', 'tên dài quá thì ghi chung'); await w(300);
     // bấm liền tay qua các tầng: mỗi lần đóng đúng một màn, phần còn trượt không nhận chạm
     const r = await p.evaluate(async () => { const { sheets } = await import('./js/core.js'), out = []; for (let i = 0; i < 3; i++) { [...document.querySelectorAll('dialog')].at(-1).querySelector('[data-act=close]').click(); const g = document.querySelector('.ghost'); out.push([sheets.length, document.querySelectorAll('dialog').length, document.querySelectorAll('.ghost').length, g.inert, getComputedStyle(g).pointerEvents]); } return out; });

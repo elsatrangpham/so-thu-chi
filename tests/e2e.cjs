@@ -5,10 +5,10 @@ const iso=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFul
 (async()=>{const b=await chromium.launch();const c=await b.newContext({...devices['iPhone 13'],defaultBrowserType:undefined,acceptDownloads:true,reducedMotion:'reduce'});const p=await c.newPage();p.setDefaultTimeout(4000);
 const errs=[],ext=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()==='error'&&errs.push(m.text()));c.on('request',r=>{if(!r.url().startsWith(new URL(BASE).origin)&&!/^(data|blob):/.test(r.url()))ext.push(r.url())});
 let ans='';p.on('dialog',d=>d.type()==='prompt'?d.accept(ans):d.accept());
-await p.goto(BASE);const T=()=>p.locator('dialog').last();const cat=async n=>{if(await T().locator('.kpad.up').count())await T().locator('.kpad .done').click();await T().locator('[data-act=catAll]').click();await T().locator(`[data-act=pick]:text-is("${n}")`).click()};const tapSave=async()=>{const k=T().locator('.kpad.up .done');if(await k.count()){await k.click();await p.waitForFunction(()=>!document.querySelector('.kpad.up'))}await T().locator('[data-act=save]').click()};const save=()=>tapSave();
+await p.goto(BASE);const T=()=>p.locator('dialog').last();const cat=async n=>{if(await T().locator('.kpad.up').count())await T().locator('.kpad .done').click();await T().locator('[data-act=catAll]').click();await T().locator(`[data-act=pick]:text-is("${n}")`).click()};const tapSave=async()=>{await p.waitForTimeout(60);const k=T().locator('.kpad.up .done');if(await k.count()){await k.click();await p.waitForFunction(()=>!document.querySelector('.kpad.up'))}await T().locator('[data-act=save]').click()};const save=()=>tapSave();
 const shot=n=>p.screenshot({path:D+n+'.png'});const toast=()=>p.locator('#toast').innerText();
 await p.waitForSelector('text=Thêm nguồn tiền');await shot('1');
-async function src(n,v,d){await p.evaluate(()=>import(new URL('js/core.js',document.baseURI)).then(m=>m.ACT.source({})));await T().locator('[data-f=name]').fill(n);await T().locator('[data-f=amount]').pressSequentially(v);await T().locator('[data-f=date]').fill(d);await save();await p.waitForFunction(()=>!document.querySelector('dialog'))}
+async function src(n,v,d){await p.evaluate(()=>import(new URL('js/core.js',document.baseURI)).then(m=>m.ACT.source({})));await T().locator('[data-f=name]').fill(n);await T().locator('[data-f=amount]').pressSequentially(v);await T().locator('[data-k=when][data-v=other]').click();await T().locator('[data-f=date]').fill(d);await save();await p.waitForFunction(()=>!document.querySelector('dialog'))}
 await src('Tiền mặt','2000000',iso(-10));await src('Vietcombank','15000000',iso(-10));
 assert((await p.innerText('.hero')).includes('17.000.000 đ'));
 async function add(type,amt,o={}){await p.click('.add');if(type!=='out')await T().locator(`.seg >> text=${type}`).first().click();await T().locator('[data-f=amount]').fill(String(amt));if(o.cat)await cat(o.cat);for(const k of ['src','dst'])if(o[k])await T().locator(`select[data-f=${k}]`).selectOption({label:o[k]});for(const k of ['person','date','note'])if(o[k])await T().locator(`[data-f=${k}]`).fill(o[k]);if(o.shot)await shot(o.shot);await save();await p.waitForFunction(()=>!document.querySelector('dialog'));await p.waitForTimeout(30)}
@@ -38,7 +38,7 @@ async function pick(sel,f){const [fc]=await Promise.all([p.waitForEvent('filecho
 await pick('main [data-act=import]',D+'ml.csv');await T().waitFor();await shot('6');await T().locator('[data-act=next]').click();await shot('7');await T().locator('[data-act=next]').click();await shot('8');
 let x=await T().innerText();assert(/Sẽ nhập\s+3000/.test(x),x);assert(/Không nhập được\s+1/.test(x));
 let t0=Date.now();await T().locator('[data-act=go]').click();await p.waitForSelector('text=Đã nhập 3000');console.log('nhập ms',Date.now()-t0);await shot('9');
-await p.click('nav >> text=Thêm');await pick('main [data-act=import]',D+'ml.csv');await T().locator('[data-act=next]').click();await T().locator('[data-act=next]').click();assert(/bỏ qua\s+3000/.test(await T().innerText()));await T().locator('[data-act=close]').click();
+await p.click('nav >> text=Thêm');await pick('main [data-act=import]',D+'ml.csv');await T().locator('[data-act=next]').click();await T().locator('[data-act=next]').click();assert(/bỏ qua\s+3000/.test(await T().innerText()));await T().locator('[data-act=close]').click();await p.click('.ask [data-ask=yes]');
 // báo cáo
 await p.click('nav >> text=Báo cáo');await shot('10');await p.locator('main [data-act=catTx]').first().click();await p.waitForTimeout(50);await T().locator('[data-act=close]').click();await p.click('nav >> text=Thêm');
 // ngân sách, vay nợ, định kỳ, ngày đếm
@@ -50,7 +50,7 @@ await p.click('main [data-act=settings]');await T().locator('select').selectOpti
 const [dl]=await Promise.all([p.waitForEvent('download').catch(()=>null),p.click('main [data-act=backup]')]);await dl.saveAs(D+'bk.json');const bk=JSON.parse(fs.readFileSync(D+'bk.json'));
 await p.click('nav >> text=Tổng quan');const hero=await p.innerText('.hero');await shot('12');await p.screenshot({path:D+'12f.png',fullPage:true});
 await p.click('nav >> text=Thêm');await p.click('main [data-act=imports]');await T().locator('[data-act=undoImport]').click();await p.waitForTimeout(300);await T().locator('[data-act=close]').click();
-await pick('main [data-act=restore]',D+'bk.json');await p.waitForSelector('text=Đã khôi phục');
+await pick('main [data-act=restore]',D+'bk.json');await T().locator('[data-act=swap]').click();await p.waitForSelector('text=Đã khôi phục');
 // offline
 await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForTimeout(300);await p.reload();await c.setOffline(true);await p.reload();await p.waitForSelector('.hero');assert.equal(await p.innerText('.hero'),hero);
 const over=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);assert(over<=0,'tràn '+over);await c.setOffline(false);

@@ -1,6 +1,7 @@
 import * as L from './logic.js';
 import { S, all, uid } from './db.js';
-import { $, esc, dmy, day, today, tint, dirOf, UNIT, txns, srcs, srcName, label, toast, save, sheet, field, opts, seg, empty, ACT, at } from './core.js';
+import { $, esc, dmy, day, today, tint, dirOf, DEBT, UNIT, txns, srcs, srcName, label, toast, save, sheet, field, opts, seg, empty, badge, ACT, at, dayPick } from './core.js';
+import { catIcon } from './icons.js';
 import { mustAsk } from './counted.js';
 import { txFields, txChange, txCheck, txForm, withField, countNote, clean } from './tx.js';
 
@@ -12,14 +13,21 @@ let quiet = 0;
 const once = fn => async d => { if (Date.now() < quiet) return; quiet = Infinity; try { await fn(S.recurring.get(d.id)); } finally { quiet = Date.now() + 500; } };
 const change = r => txForm({ type: r.type, amount: r.amount, src: r.src || '?', dst: r.dst || '', cat: r.cat || '', person: r.person || '', note: r.note || '', loan: r.loan, date: L.recurDate(r) }, r);
 export const recurView = () => sheet({
-  title: 'Khoản định kỳ', live: true,
+  title: 'Định kỳ', live: true,
   view: () => {
     const now = today(), due = dueRules(), ended = all('recurring').filter(r => L.recurEnded(r)).sort(soon), rest = all('recurring').filter(r => !due.includes(r) && !ended.includes(r)).sort(soon);
-    const info = r => `<b>${esc(label(r))}</b><span class="sub">${tint(r.amount, dirOf(r))} · ${esc(srcName(r.src))} · mỗi ${r.every > 1 ? r.every + ' ' : ''}${UNIT[r.unit]}${endText(r) ? ' · ' + endText(r) : ''}${r.person && (r.type === 'in' || r.type === 'out') ? ' · với ' + esc(r.person) : ''}${r.note ? ' · ' + esc(r.note) : ''}</span>`;
-    const row = (r, side) => `<button class="row" data-act="rule" data-id="${esc(r.id)}"><span class="grow">${info(r)}</span><span class="sub">${side}</span></button>`;
-    return `<div class="stack">${due.length + rest.length + ended.length ? '' : empty('Tiền nhà, tiền mạng, trả góp. Tới hạn thì app hỏi lại trước khi ghi.')}${due.map(r => { const id = `data-id="${esc(r.id)}"`, n = L.recurOverdue(r, now); return `<div class="card tight"><div class="head due"><div class="grow">${info(r)}</div><button class="link" data-act="rule" ${id}>Sửa</button></div><p><b>Kỳ ${dmy(L.recurDate(r))}</b>${n > 1 ? `<span class="sub"> · sau kỳ này còn ${n > 99 ? 'hơn 98' : n - 1} kỳ tới hạn</span>` : ''}</p><div class="three"><button class="btn" data-act="post" ${id}>Ghi</button><button class="btn alt" data-act="edit" ${id}>Thay đổi</button><button class="btn alt" data-act="skip" ${id}>Bỏ qua</button></div></div>`; }).join('')}
-      ${rest.length ? `<div class="card list">${rest.map(r => row(r, r.paused ? 'Tạm dừng' : day(L.recurDate(r)))).join('')}</div>` : ''}<button class="btn ${due.length ? 'alt' : ''}" data-act="rule">Thêm khoản định kỳ</button>
-      ${ended.length ? `<section class="tight"><h2>Đã kết thúc</h2><div class="card list">${ended.map(r => row(r, r.done ? day(L.recurDate(r, r.done - 1)) : '')).join('')}</div></section>` : ''}</div>`;
+    const pic = r => badge(r.type === 'xfer' ? 'xfer' : DEBT[r.type] ? 'debts' : catIcon(S.cats.get(r.cat))), join = l => l.filter(Boolean).map(esc).join(' · ');
+    const from = (r, end) => [r.type === 'xfer' ? `${srcName(r.src)} → ${srcName(r.dst)}` : srcName(r.src), end, r.person && (r.type === 'in' || r.type === 'out') && 'với ' + r.person, r.note];
+    const plan = r => [`mỗi ${r.every > 1 ? r.every + ' ' : ''}${UNIT[r.unit]}`, endText(r)];
+    const row = (r, when) => `<button class="row" data-act="rule" data-id="${esc(r.id)}">${pic(r)}<span class="grow"><b>${esc(label(r))}</b><span class="sub">${join([when, ...plan(r)])}</span><span class="sub line">${join(from(r))}</span></span><span class="chev">${tint(r.amount, dirOf(r))}</span></button>`;
+    const card = r => {
+      const id = `data-id="${esc(r.id)}"`, n = L.recurOverdue(r, now);
+      return `<div class="card tight"><button class="row duer" data-act="rule" ${id} aria-label="Sửa ${esc(label(r))}">${pic(r)}<span class="grow"><b class="go">${esc(label(r))}</b><span class="sub">Kỳ ${dmy(L.recurDate(r)).slice(0, L.recurDate(r).slice(0, 4) === now.slice(0, 4) ? 5 : 10)}${n > 1 ? `, còn ${n > 99 ? 'hơn 98' : n - 1} kỳ tới hạn nữa` : ''}</span><span class="sub line">${join(from(r, endText(r)))}</span></span>${tint(r.amount, dirOf(r))}</button><div class="three"><button class="btn" data-act="post" ${id}>Ghi</button><button class="btn alt" data-act="edit" ${id}>Thay đổi</button><button class="btn alt" data-act="skip" ${id}>Bỏ qua</button></div></div>`;
+    };
+    const part = (name, html) => html ? `<section class="tight"><h2>${name}</h2>${html}</section>` : '', list = (l, f) => l.length ? `<div class="card list">${l.map(f).join('')}</div>` : '';
+    return `<div class="stack">${due.length + rest.length + ended.length ? '' : empty('Tiền nhà, tiền mạng, trả góp. Tới hạn thì app hỏi lại trước khi ghi.')}${part('Tới hạn', due.map(card).join(''))}
+      ${part('Sắp tới', list(rest, r => row(r, r.paused ? 'Tạm dừng' : day(L.recurDate(r)))))}<button class="btn ${due.length ? 'alt' : ''}" data-act="rule">Thêm khoản định kỳ</button>
+      ${part('Đã kết thúc', list(ended, r => row(r, r.done ? 'Kỳ cuối ' + day(L.recurDate(r, r.done - 1)) : '')))}</div>`;
   },
   acts: {
     post: once(async r => { const date = L.recurDate(r), t = { ...clean(r), src: r.src, id: uid(), t: Date.now(), date, excl: false }; if (mustAsk(t) || L.overOwed(txns(), t)) return change(r); // kỳ rơi đúng ngày đã đếm, hoặc quá số còn nợ: mở form để xem lại
@@ -30,7 +38,7 @@ export const recurView = () => sheet({
 });
 export function ruleForm(id) {
   const old = S.recurring.get(id);
-  if (!srcs().length) return toast('Thêm nguồn tiền trước');
+  if (!srcs().length) return toast('Thêm nguồn tiền trước đã', 'Thêm', () => ACT.source({}));
   /** Phần lịch của khoản định kỳ theo form. Giữ ngày gốc (ví dụ 31) khi không đổi lịch. */
   const plan = f => {
     const every = Math.floor(+f.every), same = old && f.next === L.recurDate(old) && every === old.every && f.unit === old.unit, done = same ? old.done : 0;
@@ -45,22 +53,28 @@ export function ruleForm(id) {
     if (f.end === 'until' && f.until < f.next) return at(['until', 'next'], 'Ngày kết thúc phải từ ngày kỳ tới trở đi');
     if (f.end === 'times' && !(left >= 1 && left <= 999)) return at('left', 'Số kỳ phải từ 1 đến 999');
   };
+  /** Một dòng xem trước: ba kỳ đầu, và kỳ cuối nếu có ngày dừng. */
   const ahead = f => {
-    const err = bad(f);
-    if (err) return `<p class="sub">${err.msg}</p>`;
-    const l = L.recurNext(plan(f), 7);
-    return l.length ? `<ol>${l.slice(0, 6).map(d => `<li class="n">${dmy(d)}</li>`).join('')}</ol>${l.length > 6 ? '<p class="sub">và các kỳ sau đó</p>' : '<p class="sub">Hết các kỳ này thì kết thúc.</p>'}` : '<p class="sub">Không còn kỳ nào.</p>';
+    const g = (f.end === 'until' && !f.until) || (f.end === 'times' && !String(f.left)) ? { ...f, end: 'never' } : f, err = bad(g); // chưa điền ngày dừng thì cứ xem như chưa có
+    if (err) return err.msg;
+    const r = plan(g), l = L.recurNext(r, r.times || r.until ? 1000 : 4), far = l.length > 2 && l[2] > L.addDays(l[0], 300), say = d => far ? dmy(d) : dmy(d).slice(0, 5);
+    return !l.length ? 'Không còn kỳ nào.' : `Các kỳ tới: ${l.slice(0, 3).map(say).join(', ')}${l.length <= 3 ? ', rồi kết thúc.' : r.times || r.until ? `, … tới ${dmy(l.at(-1))}${l.length > 999 ? ' và sau đó' : ''}.` : ' và tiếp tục.'}`;
   };
-  const start = { end: old?.times ? 'times' : old?.until ? 'until' : 'never', until: old?.until || '', left: old?.times ? Math.max(0, old.times - old.done) : '', next: old ? L.recurDate(old) : today() };
+  const start = { end: old?.times ? 'times' : old?.until ? 'until' : 'never', until: old?.until || '', left: old?.times ? Math.max(0, old.times - old.done) : '', next: old ? L.recurDate(old) : today(), rep: !old || (old.every === 1 && old.unit !== 'day') ? old?.unit || 'month' : 'other' };
   sheet({
-    title: old ? 'Sửa khoản định kỳ' : 'Thêm khoản định kỳ',
-    change: (f, k, me, e) => { txChange(f, k, me, e); if (['every', 'unit', 'next', 'until', 'left'].includes(k)) $('[data-ahead]', me.el).innerHTML = ahead(f); },
+    title: old ? 'Sửa khoản định kỳ' : 'Thêm khoản định kỳ', foot: true,
+    change: (f, k, me, e) => { txChange(f, k, me, e); if (k === 'rep' && f.rep !== 'other') { f.every = 1; f.unit = f.rep; } if (['every', 'unit', 'next', 'until', 'left'].includes(k)) $('[data-ahead]', me.el).textContent = ahead(f); },
     f: { type: 'out', amount: null, src: '', dst: '', cat: '', person: '', note: '', every: 1, unit: 'month', paused: false, ...old, id: undefined, ...(old && !old.src ? { src: '?' } : {}), ...start, was: start },
-    view: f => `<div class="stack">${txFields(f)}<div class="two">${field('Lặp lại mỗi', `<input data-f="every" type="number" inputmode="numeric" min="1" max="99" value="${esc(f.every)}">`)}${field('Đơn vị', `<select data-f="unit">${opts(Object.entries(UNIT), f.unit)}</select>`)}</div>${field('Kỳ tới', `<input type="date" data-f="next" value="${esc(f.next)}">`)}
-      <div class="f"><span>Kết thúc</span>${seg('end', f.end, [['never', 'Không'], ['until', 'Đến ngày'], ['times', 'Sau số kỳ']])}</div>
-      ${f.end === 'until' ? field('Ngày kết thúc', `<input type="date" data-f="until" value="${esc(f.until)}">`) : f.end === 'times' ? field('Số kỳ, tính từ kỳ tới', `<input data-f="left" type="number" inputmode="numeric" min="1" max="999" value="${esc(f.left)}">`) + '<p class="sub">Kỳ bấm Bỏ qua cũng tính là một kỳ.</p>' : ''}
-      <div class="f"><span>Các kỳ sắp tới</span><div class="card ahead" data-ahead>${ahead(f)}</div></div>
-      ${field('Ghi chú', `<input data-f="note" value="${esc(f.note)}">`)}${withField(f)}${old ? `<label class="check"><input type="checkbox" data-f="paused" ${f.paused ? 'checked' : ''}>Tạm dừng</label><button class="btn bad" data-act="del">Xoá khoản định kỳ</button>` : ''}</div>`,
+    view: f => {
+      const next = dayPick('next', f.next, { name: old ? 'Kỳ tới' : 'Kỳ đầu tiên' }), pays = f.type === 'collect' || f.type === 'repay', who = withField(f);
+      // Thu nợ, trả nợ mà đưa ngày vào txFields thì hiện cả số đang nợ, chỉ hợp với khoản ghi một lần.
+      return `<div class="stack">${txFields(f, pays ? '' : next)}${pays ? next : ''}
+      <div class="f"><span>Lặp lại mỗi</span>${seg('rep', f.rep, [['week', 'Tuần'], ['month', 'Tháng'], ['year', 'Năm'], ['other', 'Khác']])}${f.rep === 'other' ? `<div class="two pair2">${field('Cứ mỗi', `<input data-f="every" type="number" inputmode="numeric" min="1" max="99" value="${esc(f.every)}">`)}${field('Đơn vị', `<select data-f="unit">${opts(Object.entries(UNIT), f.unit)}</select>`)}</div>` : ''}<p class="sub" data-ahead aria-live="polite">${ahead(f)}</p></div>
+      ${field('Ghi chú', `<input data-f="note" value="${esc(f.note)}" autocomplete="off">`)}
+      <details id="ruleEnd" ${f.end !== 'never' || (who && f.person?.trim()) ? 'open' : ''}><summary>${who ? 'Ngày kết thúc, với ai' : 'Ngày kết thúc'}</summary><div class="stack"><div class="f"><span>Kết thúc</span>${seg('end', f.end, [['never', 'Không'], ['until', 'Đến ngày'], ['times', 'Sau số kỳ']])}</div>
+      ${f.end === 'until' ? field('Ngày kết thúc', `<input type="date" data-f="until" value="${esc(f.until)}">`) : f.end === 'times' ? field(`Số kỳ, tính từ ${old ? 'kỳ tới' : 'kỳ đầu tiên'}`, `<input data-f="left" type="number" inputmode="numeric" min="1" max="999" value="${esc(f.left)}">`) + '<p class="sub">Kỳ bấm Bỏ qua cũng tính là một kỳ.</p>' : ''}${who}</div></details>
+      ${old ? `<label class="check"><input type="checkbox" data-f="paused" ${f.paused ? 'checked' : ''}>Tạm dừng</label><button class="btn bad" data-act="del">Xoá khoản định kỳ</button>` : ''}</div>`;
+    },
     acts: { del: async (_, me) => { if (await save([['recurring', 'del', id]])) { me.close(); toast('Đã xoá khoản định kỳ', 'Hoàn tác', () => save([['recurring', 'put', old]])); } } },
     save: f => txCheck(f) || bad(f) || save([['recurring', 'put', { id: id || uid(), ...clean(f), ...plan(f), paused: !!f.paused }]]),
   });

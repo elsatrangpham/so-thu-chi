@@ -268,6 +268,23 @@ dialog.foot.kp #toast{bottom:calc(var(--kph) + 12px)}
 .body .pad{margin-top:max(0px,min(4.6dvh,100dvh - 4.66*var(--k) - 340px))}
 @media(max-height:600px){.keys{gap:8px 18px}.keys button{height:var(--k);border-radius:50%}.pad{gap:4px}}
 @media(min-height:800px){.lockbox:not(.left){padding-top:max(env(safe-area-inset-top) + 16px,min(15.3dvh,100dvh - 4.66*var(--k) - 310px))}.dots{margin-top:-12px}.pad .msg{min-height:67px}}
+/* đếm tiền: tên bên trái, ô bên phải */
+.cnt{grid-template-columns:minmax(0,1fr) 176px;align-items:center;gap:4px 12px}.cnt>span{font-size:16px;color:var(--ink);overflow-wrap:anywhere}
+.cnt>.said,.cnt>.bad-in{grid-column:1/-1;justify-content:flex-end;text-align:right}.card>.cnt{padding:10px 0;border-bottom:1px solid var(--line)}.card>.cnt:last-child{border-bottom:0}
+.cnt .calc output{margin-top:4px}.cnt .amt:has(input:placeholder-shown)::after{content:none}.cnt input:placeholder-shown{padding-right:13px!important}
+@media(max-width:350px){.cnt:not(label){grid-template-columns:minmax(0,1fr)}.cnt>.said{justify-content:flex-start}label.cnt{grid-template-columns:minmax(0,1fr) 160px}}
+/* xoá: chữ đỏ */
+.btn.bad,.btn.warnt{color:var(--out-t)}
+/* khôi phục: bảng so hai bên */
+.cmp{width:100%;border-collapse:collapse}.cmp th,.cmp td{padding:9px 0;text-align:right;font-variant-numeric:tabular-nums}.cmp th:first-child{text-align:left;font-weight:400}.cmp td+td,.cmp th+th{padding-left:12px}
+.cmp thead th{font-size:14px;color:var(--dim)}.cmp tbody tr{border-top:1px solid var(--line)}
+/* định kỳ, nguồn, kỳ hạn, các bước nhập */
+.duer{align-items:flex-start;min-height:44px;padding:0;border:0}.duer>.n,.row>.chev>.n{font-weight:600}.three:has([data-act=post]){grid-template-columns:1.4fr 1fr 1fr}
+.pair2{grid-template-columns:1fr 1fr!important}.kinds button{font-size:clamp(13px,3.8vw,15px)}.terms{gap:6px}.terms button{flex:1;padding:8px 4px;text-align:center;white-space:nowrap}
+#ruleEnd summary{color:var(--dim)}.bar h2 small{display:block;font-size:13px;font-weight:400;color:var(--dim);line-height:1.2}
+.tiles .grow .tag{margin-top:2px}
+.cmp td{white-space:nowrap}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:350px){.three:has([data-act=post]){grid-template-columns:1fr 1.15fr 1fr;gap:6px}.three:has([data-act=post]) .btn{font-size:15px;padding:11px 0;white-space:nowrap}.tiles svg{width:24px;height:24px}.tiles button:not(:first-child){padding:8px;gap:7px}.tiles .grow b{white-space:nowrap}}
 /* đổi màu ngay lúc đang chạm. Chỉ đổi màu, không đổi cỡ, để không xê dịch bố cục. Nhấc tay thì phai dần nên chạm nhanh vẫn kịp thấy */
 :root{--tap:color-mix(in srgb,var(--brand) 38%,transparent)}
 button,summary,.check,.pick,.link::before{transition:background-color .18s,filter .18s,opacity .18s}.kpad button{transition:none}
