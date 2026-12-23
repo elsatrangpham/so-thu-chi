@@ -457,3 +457,17 @@ test('ghi chú "Trả trước" không phải tên người', () => {
   assert.equal(C.nameFromNote('Trả trước'), '');
   assert.equal(C.nameFromNote('Minh trả trước'), 'Minh');
 });
+test('thu nợ, trả nợ không được vượt số còn nợ', () => {
+  const X = (id, type, amount, person) => ({ id, type, amount, person, date: '2026-12-01' }), l = [X('1', 'lend', 100, 'An'), X('2', 'collect', 40, 'an'), X('3', 'borrow', 70, 'An'), X('4', 'lend', 10, 'Vân'), X('5', 'collect', 50, 'Vân')];
+  const o = (type, amount, person, old) => L.overOwed(l, { ...old, type, amount, person }, old);
+  assert.equal(o('collect', 60, ' AN '), null); assert.deepEqual(o('collect', 61, 'an'), { name: 'An', left: 60 }); assert.deepEqual(o('repay', 71, 'An'), { name: 'An', left: 70 }); assert.equal(o('repay', 70, 'An'), null);
+  assert.deepEqual(o('collect', 1, 'Lạ'), { name: 'Lạ', left: 0 }); assert.deepEqual(o('collect', 1, 'Vân'), { name: 'Vân', left: 0 }); assert.equal(o('lend', 999, 'An'), null); assert.equal(o('collect', null, 'An'), null); assert.equal(o('collect', 9, ''), null);
+  assert.equal(o('collect', 100, 'An', l[1]), null); assert.deepEqual(o('collect', 101, 'An', l[1]), { name: 'An', left: 100 }); // khoản đang sửa không tính chính nó
+  assert.equal(o('collect', 50, 'Vân', l[4]), null); assert.equal(o('collect', 45, 'Vân', l[4]), null); assert.deepEqual(o('collect', 51, 'Vân', l[4]), { name: 'Vân', left: 10 }); assert.deepEqual(o('repay', 50, 'Vân', l[4]), { name: 'Vân', left: 0 }); assert.deepEqual(o('collect', 65, 'An', l[4]), { name: 'An', left: 60 });
+});
+test('nhớ câu trả lời gần nhất trong ngày cho số đếm', async () => {
+  const V = await import('../js/savings-logic.js'), D = '2026-12-23', B = (at, by, src = 'a', date = D) => ({ counted: [{ date, src, by, at }] }), day = at => at < 100 ? '2026-12-22' : D, go = (l, c = {}, src = 'a') => V.lastAnswer(l, { date: D, ...c }, src, D, day);
+  assert.equal(go([]), ''); assert.equal(go([{}, B(110, -5), B(120, 0)]), 'yes'); assert.equal(go([B(120, -5), B(110, 0)]), 'no');
+  assert.equal(go([B(110, -5)], { at: 115 }), ''); assert.equal(go([B(110, -5)], { at: 105 }), 'no'); // nhập lại số đếm thì thôi
+  assert.equal(go([B(90, -5)]), ''); assert.equal(go([B(110, -5, 'b')]), ''); assert.equal(go([B(110, -5, 'b')], {}, 'b'), 'no'); assert.equal(go([B(110, -5, 'a', '2026-12-20')]), ''); assert.equal(go([B(undefined, -5)]), '');
+});

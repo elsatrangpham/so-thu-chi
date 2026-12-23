@@ -7,13 +7,13 @@ const SIDES = [['theyOwe', 'lend', 'collect', 'Ghi thu nợ'], ['iOwe', 'borrow'
 const LIMIT = 200;
 /** Mở form thu hoặc trả nợ. Bấm từ người mà chỉ có đúng một khoản chưa trả hết thì chọn sẵn khoản đó, bạn vẫn đổi được. */
 function settle(d) {
+  const p = L.owedBy(txns(), d.type).find(x => L.personKey({ person: x.name }) === L.personKey({ person: d.name }));
   let loan = d.loan;
   if (!loan) {
-    const p = L.debts(txns()).find(x => L.personKey({ person: x.name }) === L.personKey({ person: d.name }));
     const open = L.loansOf(p?.txns || [], d.type === 'collect' ? 'lend' : 'borrow').loans.filter(x => x.left > 0);
     if (open.length === 1) loan = open[0].t.id;
   }
-  txForm({ type: d.type, person: d.name, amount: +d.n, loan });
+  txForm({ type: d.type, person: d.name, amount: Math.min(+d.n, p?.left ?? +d.n), loan });
 }
 export const debtsView = () => sheet({
   title: 'Vay nợ', live: true,
@@ -37,8 +37,8 @@ export const personView = name => sheet({
       if (!loans.length && !loose.length) return '';
       const n = p[k], open = loans.filter(x => x.left > 0).length;
       loans.sort((a, b) => (b.left > 0) - (a.left > 0) || newest(a.t, b.t)); loose.sort(newest);
-      return `<section class="stack"><div class="card top"><p class="sub">${n < 0 ? (type === 'lend' ? 'Người này trả dư' : 'Mình trả dư') : type === 'lend' ? 'Người này còn nợ mình' : 'Mình còn nợ người này'}</p><p class="hero n">${money(Math.abs(n))}</p>${loose.length ? `<p class="sub">Đã trừ ${money(looseSum)} từ ${loose.length} lần trả chưa rõ trả cho khoản nào.</p>` : ''}</div>
-      ${loans.slice(0, LIMIT).map(({ t, paid, left, pays }) => `<div class="card list loan"><div class="row"><button class="grow" data-act="tx" data-id="${esc(t.id)}"><b>${DEBT[type]} <span class="n">${money(t.amount)}</span></b><span class="sub">${day(t.date)} · ${esc(srcName(t.src))}${t.note ? ' · ' + esc(t.note) : ''}</span></button>${left > 0 ? `<button class="link" data-act="settle" data-type="${act}" data-name="${esc(p.name)}" data-n="${left}" data-loan="${esc(t.id)}">${verb}</button>` : `<span class="tag ${left ? 'diff' : 'ok'}">${left ? 'Trả dư' : 'Đã trả đủ'}</span>`}</div>
+      return `<section class="stack"><div class="card top"><p class="sub">${n < 0 ? (type === 'lend' ? 'Người này trả dư' : 'Mình trả dư') : type === 'lend' ? 'Người này còn nợ mình' : 'Mình còn nợ người này'}</p><p class="hero n">${money(Math.abs(n))}</p>${loose.length ? `<p class="sub">Đã trừ ${money(looseSum)} từ ${loose.length} lần trả chưa rõ trả cho khoản nào.${open ? ' Từng khoản bên dưới chưa trừ số này.' : ''}</p>` : ''}</div>
+      ${loans.slice(0, LIMIT).map(({ t, paid, left, pays }) => `<div class="card list loan"><div class="row"><button class="grow" data-act="tx" data-id="${esc(t.id)}"><b>${DEBT[type]} <span class="n">${money(t.amount)}</span></b><span class="sub">${day(t.date)} · ${esc(srcName(t.src))}${t.note ? ' · ' + esc(t.note) : ''}</span></button>${left > 0 ? n <= 0 ? '' : `<button class="link" data-act="settle" data-type="${act}" data-name="${esc(p.name)}" data-n="${left}" data-loan="${esc(t.id)}">${verb}</button>` : `<span class="tag ${left ? 'diff' : 'ok'}">${left ? 'Trả dư' : 'Đã trả đủ'}</span>`}</div>
         <div class="io"><div><p class="sub">Đã trả</p><b class="n">${money(paid)}</b></div><div><p class="sub">${left < 0 ? 'Trả dư' : 'Còn lại'}</p><b class="n">${money(Math.abs(left))}</b></div></div>
         ${pays.sort(newest).slice(0, LIMIT).map(x => payRow(x)).join('')}${pays.length > LIMIT ? `<p class="sub">Đang hiện ${LIMIT} trên ${pays.length} lần trả.</p>` : ''}</div>`).join('')}
       ${loans.length > LIMIT ? `<p class="sub">Đang hiện ${LIMIT} trên ${loans.length} khoản, khoản chưa trả hết đứng trước.</p>` : ''}

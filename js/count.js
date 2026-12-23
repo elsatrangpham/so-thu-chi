@@ -62,7 +62,7 @@ export function countForm(date) {
       for (const s of srcs(true)) if (f['v:' + s.id] != null) items[s.id] = f['v:' + s.id];
       if (!Object.keys(items).length) return 'Nhập số của ít nhất một nguồn';
       Object.assign(items, Object.fromEntries(saved(old)));
-      if (!await save([['counts', 'put', { ...(old || { id: uid(), date: f.date }), items }]])) return false;
+      if (!await save([['counts', 'put', { ...(old || { id: uid(), date: f.date }), items, at: Date.now() }]])) return false;
       const n = openDiffs().filter(x => x.c.date === f.date).length;
       const due = dueCount(), rest = due ? ` Còn phải đếm: ${dueNames(due)}.` : '';
       // Có chỗ lệch thì mở màn Đếm tiền để xử lý ngay, không thì về đúng màn vừa đứng.

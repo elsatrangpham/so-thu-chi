@@ -40,7 +40,7 @@ const countErr = (f, parts) => { const p = parts.find(p => p.id && p.by && sameD
 const bumpAll = (E, f, parts) => parts.filter(p => p.id && p.by && f['c:' + p.id] === 'no' && sameDay(f.date, p.id)).map(p => E.bump(f.date, p.id, p.by));
 /** Trả lại số đếm đã sửa, trừ khi bạn đã đếm lại sau đó. Trả về các chỗ không trả lại được. */
 const unbump = V.takeBack;
-export const leftover = l => l.length ? ` Số đếm ${srcName(l[0].src)} ngày ${dmy(l[0].date)} đã đổi sau đó, bạn kiểm tra lại.` : '';
+export const leftover = l => l.length ? ` Số dư ${srcName(l[0].src)} bạn nhập ngày ${dmy(l[0].date)} đã đổi sau đó, bạn kiểm tra lại.` : '';
 const askBox = (f, parts, cs) => `<div data-ask class="stack">${countAsk(f, parts, cs)}</div>`;
 const liveAsk = (f, me, parts, cs) => { const el = $('[data-ask]', me.el); if (el) { const h = countAsk(f, parts, cs); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } } };
 const dateField = (name, k, v, extra = '') => field(name, `<input type="date" data-f="${k}" ${extra} value="${esc(v)}">`);

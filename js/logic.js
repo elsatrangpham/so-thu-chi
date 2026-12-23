@@ -377,3 +377,11 @@ export function owedBy(txns, type, skip) {
   const k = type === 'collect' ? 'theyOwe' : 'iOwe';
   return debts(txns.filter(t => t.id !== skip)).filter(p => p[k] > 0).map(p => ({ name: p.name, left: p[k], txns: p.txns })).sort((a, b) => b.left - a.left);
 }
+/** Thu hoặc trả nợ nhiều hơn số còn nợ: trả { name, left }, left = 0 là không còn nợ. null nếu được phép.
+ * old: khoản đang sửa. Khoản cũ đã lỡ vượt thì vẫn sửa được chỗ khác và giảm được số tiền. */
+export function overOwed(txns, t, old) {
+  if (!ORIGIN[t.type] || !(t.amount > 0) || !t.person?.trim()) return null;
+  if (old && old.type === t.type && personKey(old) === personKey(t) && t.amount <= old.amount) return null;
+  const p = owedBy(txns, t.type, old?.id ?? t.id).find(p => personKey({ person: p.name }) === personKey(t));
+  return !p ? { name: t.person.trim(), left: 0 } : t.amount > p.left ? { name: p.name, left: p.left } : null;
+}

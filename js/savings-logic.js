@@ -52,6 +52,12 @@ export const takeBack = (E, bumps = []) => bumps.filter(b => {
   if (!bumpHolds(c, b)) return true;
   E.bump(b.date, b.src, -b.by);
 });
+/** Câu trả lời gần nhất trong hôm nay cho số đếm c của nguồn src: 'yes' đã gồm, 'no' chưa gồm, '' nếu chưa trả lời hoặc đã nhập lại số đếm sau đó. dayOf đổi thời điểm thành ngày. */
+export function lastAnswer(txns, c, src, now, dayOf) {
+  let b = null;
+  for (const t of txns) for (const x of t.counted || []) if (x.at && x.src === src && x.date === c.date && !(b && b.at > x.at)) b = x;
+  return b && dayOf(b.at) === now && b.at > (c.at || 0) ? b.by ? 'no' : 'yes' : '';
+}
 const day = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s), whole = n => Number.isSafeInteger(n) && n > 0;
 /** Phần số đếm nhớ trên khoản và trên mốc đếm. Bản sao lưu cũ không có thì hợp lệ. */
 export const validCounted = l => l == null || Array.isArray(l) && l.every(b => b && day(b.date) && typeof b.src === 'string' && Number.isSafeInteger(b.by) && (b.g == null || typeof b.g === 'string'));

@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, all, uid } from './db.js';
-import { $, esc, dmy, day, today, tint, dirOf, UNIT, srcs, srcName, label, toast, save, sheet, field, opts, seg, empty, ACT, at } from './core.js';
+import { $, esc, dmy, day, today, tint, dirOf, UNIT, txns, srcs, srcName, label, toast, save, sheet, field, opts, seg, empty, ACT, at } from './core.js';
 import { mustAsk } from './counted.js';
 import { txFields, txChange, txCheck, txForm, withField, countNote, clean } from './tx.js';
 
@@ -22,7 +22,7 @@ export const recurView = () => sheet({
       ${ended.length ? `<section class="tight"><h2>Đã kết thúc</h2><div class="card list">${ended.map(r => row(r, r.done ? day(L.recurDate(r, r.done - 1)) : '')).join('')}</div></section>` : ''}</div>`;
   },
   acts: {
-    post: once(async r => { const date = L.recurDate(r), t = { ...clean(r), src: r.src, id: uid(), t: Date.now(), date, excl: false }; if (mustAsk(t)) return change(r); // kỳ rơi đúng ngày đã đếm
+    post: once(async r => { const date = L.recurDate(r), t = { ...clean(r), src: r.src, id: uid(), t: Date.now(), date, excl: false }; if (mustAsk(t) || L.overOwed(txns(), t)) return change(r); // kỳ rơi đúng ngày đã đếm, hoặc quá số còn nợ: mở form để xem lại
       if (await save([['txns', 'put', t], ['recurring', 'put', { ...r, done: r.done + 1 }]])) toast(`Đã ghi ngày ${dmy(date)}. ${countNote(t)}`.trim(), 'Hoàn tác', () => save([['txns', 'del', t.id], ['recurring', 'put', r]])); }),
     edit: d => { if (Date.now() >= quiet) change(S.recurring.get(d.id)); },
     skip: once(async r => { if (await save([['recurring', 'put', { ...r, done: r.done + 1 }]])) toast(`Đã bỏ qua kỳ ${dmy(L.recurDate(r))}`, 'Hoàn tác', () => save([['recurring', 'put', r]])); }),
