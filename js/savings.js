@@ -2,7 +2,7 @@
 import * as L from './logic.js';
 import * as V from './savings-logic.js';
 import { S, uid } from './db.js';
-import { $, esc, money, dmy, today, txns, counts, srcs, srcName, cats, newest, plain, toast, save, invert, ask, sheet, moneyIn, field, opts, seg, srcSelect, empty, txRow, badge, ACT, at, dayPick } from './core.js';
+import { $, esc, hero, money, dmy, today, txns, counts, srcs, srcName, cats, newest, plain, toast, save, invert, ask, sheet, moneyIn, field, opts, seg, srcSelect, empty, txRow, badge, ACT, at, dayPick } from './core.js';
 import { srcIcon, guessSrc } from './icons.js';
 import { iconField, iconLive, iconSheet, sameSource, usedBy } from './sources.js';
 
@@ -51,7 +51,7 @@ export const savingsView = () => sheet({
   title: 'Tiết kiệm', live: true,
   view: () => {
     const g = list('goal'), d = list('deposit'), sum = savingSummary(), old = [...list('deposit', true), ...list('goal', true)];
-    return `<div class="stack">${sum ? `<div class="card top"><p class="sub">Đang tiết kiệm</p><p class="hero n">${money(sum.amount)}</p>${sum.lost ? '<p class="sub">Có khoản mất số dư lúc bắt đầu nên chưa tính vào đây. Mở khoản đó để đặt lại.</p>' : ''}</div>` : ''}
+    return `<div class="stack">${sum ? `<div class="card top"><p class="sub">Đang tiết kiệm</p>${hero(money(sum.amount))}${sum.lost ? '<p class="sub">Có khoản mất số dư lúc bắt đầu nên chưa tính vào đây. Mở khoản đó để đặt lại.</p>' : ''}</div>` : ''}
       <section class="tight"><div class="head"><h2>Mục tiêu</h2><button class="link" data-act="goalNew">Thêm mục tiêu</button></div><div class="card list">${g.map(goalRow).join('') || empty('Đặt số cần đạt rồi bỏ tiền vào dần.')}</div></section>
       <section class="tight"><div class="head"><h2>Sổ có lãi</h2><button class="link" data-act="depNew">Thêm sổ tiết kiệm</button></div><div class="card list">${d.sort((a, b) => a.deposit.due < b.deposit.due ? -1 : 1).map(depRow).join('') || empty('Tiền gửi có lãi suất và ngày đáo hạn.')}</div></section>
       ${old.length ? `<details class="card"><summary>Đã xong (${old.length})</summary><div class="tight">${old.map(s => `<button class="row" data-act="srcView" data-id="${esc(s.id)}">${badge(srcIcon(s))}<span class="grow"><b>${esc(s.name)}</b><span class="sub">${s.deposit?.closed ? `Tất toán ${dmy(s.deposit.closed.date)}, lãi ${money(s.deposit.closed.interest)}` : 'Mục tiêu đã ẩn'}</span></span><span class="chev"></span></button>`).join('')}</div></details>` : ''}</div>`;
@@ -87,7 +87,7 @@ const goalView = id => sheet({
     const s = S.sources.get(id);
     if (!s) return empty('Mục tiêu này đã bị xoá.');
     const i = goalOf(s), g = s.goal, end = g.end && V.daysBetween(today(), g.end);
-    return `<div class="stack">${i.saved == null ? lostBase : ''}<div class="card top"><p class="sub">Đã để dành${offTotal(s)}</p><p class="hero n">${i.saved == null ? 'Chưa rõ' : money(i.saved)}</p>${meter(i.pct, i.saved >= g.target)}<p class="sub">${i.saved >= g.target ? 'Đã đủ mục tiêu' : `${i.pct}% mục tiêu`}</p></div>
+    return `<div class="stack">${i.saved == null ? lostBase : ''}<div class="card top"><p class="sub">Đã để dành${offTotal(s)}</p>${hero(i.saved == null ? 'Chưa rõ' : money(i.saved))}${meter(i.pct, i.saved >= g.target)}<p class="sub">${i.saved >= g.target ? 'Đã đủ mục tiêu' : `${i.pct}% mục tiêu`}</p></div>
       <div class="two"><button class="btn" data-act="move" data-dir="1">Bỏ tiền vào</button><button class="btn alt" data-act="move" data-dir="-1">Lấy tiền ra</button></div>
       <div class="card"><table class="sum">${row('Mục tiêu', `<span class="n">${money(g.target)}</span>`)}${row('Còn thiếu', `<span class="n">${money(i.left)}</span>`)}${g.end ? row('Ngày kết thúc', `${dmy(g.end)}<br><span class="sub">${daysLeft(end)}</span>`) : ''}${g.base.amount ? row('Có sẵn lúc đầu', `<span class="n">${money(g.base.amount)}</span>`) : ''}${row('Đã bỏ vào', `<span class="n ${i.in ? 'plus' : ''}">${money(i.in)}</span>`)}${row('Đã lấy ra', `<span class="n ${i.out ? 'minus' : ''}">${money(i.out)}</span>`)}</table></div>
       ${history(id)}<button class="btn alt" data-act="edit">Sửa mục tiêu</button></div>`;
@@ -160,9 +160,9 @@ const depView = id => sheet({
     if (!s) return empty('Sổ này đã bị xoá.');
     const d = s.deposit, i = V.depositInfo(d, today()), b = balanceOf(id), n = x => `<span class="n">${money(x)}</span>`;
     const facts = `${row('Lãi suất', V.rateText(d.rate) + '%/năm')}${row('Ngày gửi', dmy(d.open))}${row('Ngày đáo hạn', dmy(d.due))}${row('Lấy tiền từ', d.from ? esc(srcName(d.from)) : 'Đã gửi từ trước')}`;
-    if (d.closed) return `<div class="stack"><div class="card top"><p class="sub">Đã tất toán ${dmy(d.closed.date)}</p><p class="hero n">${money(d.closed.back + d.closed.interest)}</p><p class="sub">Đã về ${esc(srcName(d.closed.to))}</p></div>${b ? `<div class="note">Sổ đã tất toán nhưng theo các khoản đã ghi vẫn còn ${n(b)}. Có thể khoản chuyển lúc tất toán đã bị sửa hoặc xoá.</div>` : ''}<div class="card"><table class="sum">${row('Tiền gốc', n(d.closed.back))}${row('Lãi thật nhận', n(d.closed.interest))}${facts}</table></div>${history(id)}<button class="btn alt" data-act="reopen">Mở lại sổ</button></div>`;
+    if (d.closed) return `<div class="stack"><div class="card top"><p class="sub">Đã tất toán ${dmy(d.closed.date)}</p>${hero(money(d.closed.back + d.closed.interest))}<p class="sub">Đã về ${esc(srcName(d.closed.to))}</p></div>${b ? `<div class="note">Sổ đã tất toán nhưng theo các khoản đã ghi vẫn còn ${n(b)}. Có thể khoản chuyển lúc tất toán đã bị sửa hoặc xoá.</div>` : ''}<div class="card"><table class="sum">${row('Tiền gốc', n(d.closed.back))}${row('Lãi thật nhận', n(d.closed.interest))}${facts}</table></div>${history(id)}<button class="btn alt" data-act="reopen">Mở lại sổ</button></div>`;
     return `<div class="stack">${b == null ? lostBase : b !== d.principal ? `<div class="note">Theo các khoản đã ghi, sổ này có ${n(b)}, khác số tiền gửi ${n(d.principal)}. Có thể khoản chuyển vào sổ đã bị sửa hoặc xoá.</div>` : ''}
-      <div class="card top"><p class="sub">Tiền gửi${offTotal(s)}</p><p class="hero n">${money(d.principal)}</p>${meter(i.pct, i.matured)}<p class="sub">${i.matured ? `Đã đáo hạn ${dmy(d.due)}` : `Đã qua ${i.gone} trên ${i.days} ngày, còn ${i.left} ngày`}</p></div>
+      <div class="card top"><p class="sub">Tiền gửi${offTotal(s)}</p>${hero(money(d.principal))}${meter(i.pct, i.matured)}<p class="sub">${i.matured ? `Đã đáo hạn ${dmy(d.due)}` : `Đã qua ${i.gone} trên ${i.days} ngày, còn ${i.left} ngày`}</p></div>
       <button class="btn ${i.matured ? '' : 'alt'}" data-act="closeDep">${i.matured ? 'Tất toán' : 'Tất toán trước hạn'}</button>
       <div class="card"><table class="sum">${facts}${row('Tiền lãi dự kiến', n(i.interest))}${row('Nhận khi đáo hạn', n(i.total), 'line')}</table></div>
       <p class="sub">Ước tính: tiền gửi × lãi suất × số ngày gửi ÷ 365, lãi trả một lần khi đáo hạn. Số ngân hàng trả có thể khác chút ít.</p>

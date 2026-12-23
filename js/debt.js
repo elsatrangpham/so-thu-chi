@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S } from './db.js';
-import { $, esc, money, dmy, day, DEBT, txns, srcName, newest, toast, save, sheet, field, opts, empty, ACT, at } from './core.js';
+import { $, esc, hero, money, dmy, day, DEBT, txns, srcName, newest, toast, save, sheet, field, opts, empty, ACT, at } from './core.js';
 import { txForm, loanOpts } from './tx.js';
 
 const SIDES = [['theyOwe', 'lend', 'collect', 'Ghi thu nợ'], ['iOwe', 'borrow', 'repay', 'Ghi trả nợ']];
@@ -43,7 +43,7 @@ export const personView = name => sheet({
       if (!loans.length && !loose.length) return '';
       const n = p[k], open = loans.filter(x => x.left > 0).length;
       loans.sort((a, b) => (b.left > 0) - (a.left > 0) || newest(a.t, b.t)); loose.sort(newest);
-      return `<section class="stack"><div class="card top"><p class="sub">${n < 0 ? (type === 'lend' ? 'Người này trả dư' : 'Mình trả dư') : type === 'lend' ? 'Người này còn nợ mình' : 'Mình còn nợ người này'}</p><p class="hero n">${money(Math.abs(n))}</p>${loose.length ? `<p class="sub">Đã trừ ${money(looseSum)} từ ${loose.length} lần trả chưa rõ trả cho khoản nào.${open ? ' Từng khoản bên dưới chưa trừ số này.' : ''}</p>` : ''}</div>
+      return `<section class="stack"><div class="card top"><p class="sub">${n < 0 ? (type === 'lend' ? 'Người này trả dư' : 'Mình trả dư') : type === 'lend' ? 'Người này còn nợ mình' : 'Mình còn nợ người này'}</p>${hero(money(Math.abs(n)))}${loose.length ? `<p class="sub">Đã trừ ${money(looseSum)} từ ${loose.length} lần trả chưa rõ trả cho khoản nào.${open ? ' Từng khoản bên dưới chưa trừ số này.' : ''}</p>` : ''}</div>
       ${loans.slice(0, LIMIT).map(({ t, paid, left, pays }) => `<div class="card list loan"><div class="row"><button class="grow" data-act="tx" data-id="${esc(t.id)}"><b>${DEBT[type]} <span class="n">${money(t.amount)}</span></b><span class="sub">${day(t.date)} · ${esc(srcName(t.src))}${t.note ? ' · ' + esc(t.note) : ''}</span></button>${left > 0 ? n <= 0 ? '' : `<button class="link" data-act="settle" data-type="${act}" data-name="${esc(p.name)}" data-n="${left}" data-loan="${esc(t.id)}">${verb}</button>` : `<span class="tag ${left ? 'diff' : 'ok'}">${left ? 'Trả dư' : 'Đã trả đủ'}</span>`}</div>
         <div class="io"><div><p class="sub">Đã trả</p><b class="n">${money(paid)}</b></div><div><p class="sub">${left < 0 ? 'Trả dư' : 'Còn lại'}</p><b class="n">${money(Math.abs(left))}</b></div></div>
         ${pays.sort(newest).slice(0, LIMIT).map(x => payRow(x)).join('')}${pays.length > LIMIT ? `<p class="sub">Đang hiện ${LIMIT} trên ${pays.length} lần trả.</p>` : ''}</div>`).join('')}

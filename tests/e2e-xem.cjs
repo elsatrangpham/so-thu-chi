@@ -74,7 +74,16 @@ const D = process.env.OUT || '/tmp/so-thu-chi-e2e/', BASE = process.env.BASE || 
 
   // số từ 1 tỷ, chi nhiều hơn thu, app trống
   await seed(1000); for (const k of ['home', 'book', 'report']) { await tab(k); await looks('ty-' + k); }
+  // tổng số dư từ 1 tỷ không chạm mép khung ở máy hẹp
+  await p.setViewportSize({ width: 320, height: 568 }); await tab('home'); assert(await p.evaluate(() => { const h = document.querySelector('.hero'), r = document.createRange(); r.selectNodeContents(h); return h.textContent.length > 14 && r.getBoundingClientRect().right <= h.closest('.card').getBoundingClientRect().right - 14; })); await p.setViewportSize({ width: 390, height: 844 }); await tab('report');
   await seed(); await p.evaluate(async () => { const { commit, S } = await import('./js/db.js'); await commit([...S.txns.values()].filter(t => t.type === 'in' && t.date > '2026-12').map(t => ['txns', 'del', t.id])); (await import('./js/core.js')).refresh(); }); t = await main(); assert(t.includes('Chi nhiều hơn thu') && !t.includes('Thu trừ chi')); await shot('baocao-am');
   await p.evaluate(async () => { const { all, replaceAll, STORES } = await import('./js/db.js'), e = {}; for (const s of ['txns', 'sources', 'cats', 'counts', 'budgets', 'recurring', 'meta']) e[s] = []; await replaceAll(e); (await import('./js/core.js')).refresh(); }); for (const k of ['home', 'book', 'report']) { await tab(k); await looks('trong-' + k); }
+  // app mới có nguồn mà chưa có khoản nào: có lối nhập số dư và thêm nguồn; ghi khoản đầu tiên rồi thì hết
+  const put = x => p.evaluate(async x => { const { all, replaceAll } = await import('./js/db.js'), e = {}; for (const s of ['txns', 'sources', 'cats', 'counts', 'budgets', 'recurring', 'meta']) e[s] = all(s); await replaceAll({ ...e, ...x }); (await import('./js/core.js')).refresh(); }, x);
+  await put({ sources: [{ id: 'tm', name: 'Tiền mặt', kind: 'cash', order: 0, hidden: false }] }); await tab('home'); t = await main(); assert(t.includes('Nhập số dư') && t.includes('Thêm nguồn khác') && !t.includes('Chọn ngày đếm'), t); await looks('moi-home');
+  await p.click('main [data-act=source]'); assert((await dlg()).includes('Thêm nguồn tiền')); await close(); await p.click('main [data-act=count]'); assert((await dlg()).includes('Nhập số đếm')); await close();
+  await put({ txns: [{ id: 'a', t: 1, type: 'out', amount: 1000, date: '2026-12-22', src: 'tm', cat: '', note: '', person: '', excl: false }] }); t = await main(); assert(!t.includes('Nhập số dư') && !t.includes('Thêm nguồn khác') && t.includes('Chọn ngày đếm'), t);
+  // tab cuối tên là Khác, tiêu đề và nút lùi cùng tên
+  await tab('more'); assert.equal(await p.innerText('main h1'), 'Khác'); await p.click('main [data-act=budgets]'); assert.equal(await T().locator('.goback').innerText(), 'Khác'); await close();
   assert.deepEqual(errs, []); console.log('e2e-xem đạt'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

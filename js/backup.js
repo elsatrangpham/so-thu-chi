@@ -103,7 +103,7 @@ const putBack = alone(async (d, keep = true) => {
     if (await ask(`Chưa khôi phục được: ${why(e)}. Dữ liệu đang có vẫn nguyên. Thử lại mà không giữ bản cũ thì sẽ không hoàn tác được, nên hãy sao lưu trước.`, 'Thử lại', 'Dừng lại')) await putBack(d, false);
   }
 });
-/** d.id: bấm từ thông báo vừa hiện. Không có thì là từ màn Thêm, luôn hỏi lại. */
+/** d.id: bấm từ thông báo vừa hiện. Không có thì là từ màn Khác, luôn hỏi lại. */
 const undoRestore = alone(async ({ id }) => {
   const m = canUndo();
   if (!m || (id && m.id !== id)) return toast('Không còn gì để hoàn tác');
@@ -131,7 +131,7 @@ export const restore = () => pickFile('.json,application/json,text/plain', async
       <div class="card"><table class="cmp"><thead><tr><td></td><th scope="col">Đang có</th><th scope="col">Bản sao lưu</th></tr></thead>${row('Lưu lúc', 'Hôm nay', at ? day(L.iso(new Date(at))) : 'Không rõ')}${row('Số khoản', S.txns.size, d.txns.length)}${row('Khoản mới nhất', when(a), when(b))}${row('Nguồn tiền', S.sources.size, d.sources.length)}</table></div>
       ${lost || b < a ? `<div class="note">${[b && b < a && `Khoản mới nhất của bản này cũ hơn ${daysBetween(b, a)} ngày.`, lost && `${lost} khoản đang có trên máy không nằm trong bản này.`].filter(Boolean).join(' ')}</div>` : ''}
       <div class="tight">${none ? '' : saved ? '<p role="status"><span class="tag ok">✓ Đã sao lưu dữ liệu đang có</span></p>' : '<button class="btn" data-act="first">Sao lưu dữ liệu đang có trước</button>'}<button class="btn ${none ? '' : 'alt warnt'}" data-act="swap">${none ? 'Khôi phục' : 'Thay bằng bản sao lưu'}</button></div>
-      ${none ? '' : `<p class="sub">Đổi ý thì vào Thêm, bấm Hoàn tác khôi phục trong vòng ${KEEP} ngày.</p>`}</div>`,
+      ${none ? '' : `<p class="sub">Đổi ý thì vào Khác, bấm Hoàn tác khôi phục trong vòng ${KEEP} ngày.</p>`}</div>`,
     acts: { first: async (_, me) => { if (await backup()) { saved = true; if (sheets.includes(me)) me.draw(); } }, swap: () => putBack(d) },
   });
 });

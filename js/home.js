@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, meta } from './db.js';
-import { $, esc, money, dmy, today, amt, label, standalone, isIOS, U, sheets, txns, counts, srcs, totalSrcs, srcName, newest, save, empty, txRow, inOut, ico, badge, day, dailySrcs, PAGES, ACT, render } from './core.js';
+import { $, esc, hero, money, dmy, today, amt, label, standalone, isIOS, U, sheets, txns, counts, srcs, totalSrcs, srcName, newest, save, empty, txRow, inOut, ico, badge, day, dailySrcs, PAGES, ACT, render } from './core.js';
 import { huge } from './book.js';
 import { openDiffs, dueCount, dueNames } from './count.js';
 import { srcIcon } from './icons.js';
@@ -26,21 +26,21 @@ export function home() {
   else if (sv?.due.length) job('passbook', `${sv.due.length} sổ tiết kiệm đã đáo hạn`, some(sv.due.map(s => s.name), 'sổ'), 'savings');
   if (rules.length === 1) { const r = rules[0]; job('recurring', `${esc(label(r))} tới hạn`, `${day(L.recurDate(r))} · ${amt(r.amount)}${r.note?.trim() ? ' · ' + esc(r.note) : ''}`, 'recurring'); }
   else if (rules.length) job('recurring', `${rules.length} khoản định kỳ tới hạn`, some(rules.map(label)), 'recurring');
-  if (list.length && !meta('countDay')) job('count', 'Chọn ngày đếm hằng tháng', '', 'settings');
+  if (n && list.length && !meta('countDay')) job('count', 'Chọn ngày đếm hằng tháng', '', 'settings');
   const save = n >= 20 && (!bk || L.addDays(bk, 30) < now); // nhắc sao lưu không bao giờ bị gấp
   if (save) job('save', bk ? `Sao lưu lần cuối ${dmy(bk)}` : 'Chưa sao lưu lần nào', 'Xoá app là mất dữ liệu', 'backup');
   const last = save ? todo.pop() : '', rest = todo.length + !!last > 3 && !U.allJobs ? todo.splice(last ? 1 : 2).length : 0;
   if (rest) todo.push(`<button class="row job" data-act="allJobs"><span class="grow">Còn ${rest} việc nữa</span><span class="chev"></span></button>`);
   if (last) todo.push(last);
   const monthBox = `<div class="inner${huge(r)}"><div class="head"><h2>${L.monthName(m)}</h2><button class="link" data-act="report" data-now="1">Báo cáo</button></div>${inOut(r)}</div>`, jobs = todo.length ? `<div class="card list">${todo.join('')}</div>` : '';
-  if (list.length) out.push(`<section class="card top"><h1 class="sub">Tổng số dư</h1><p class="hero n">${unknown ? 'Chưa rõ' : money(total)}</p>${unknown ? '<p class="sub">Đếm tiền lần đầu để biết số dư.</p>' : ''}${monthBox}</section>`, jobs);
+  if (list.length) out.push(`<section class="card top"><h1 class="sub">Tổng số dư</h1>${hero(unknown ? 'Chưa rõ' : money(total))}${unknown ? n ? '<p class="sub">Đếm tiền lần đầu để biết số dư.</p>' : '<button class="btn alt" data-act="count">Nhập số dư</button>' : ''}${monthBox}</section>`, jobs);
   else out.push(jobs);
   if (!list.length) out.push(`<div><h1>Sổ Thu Chi</h1><p class="sub">Dữ liệu chỉ lưu trên máy này.</p></div><div class="card stack"><div><h2>1. Thêm nguồn tiền</h2><p class="sub">Tiền mặt, ngân hàng, ví điện tử, kèm số dư đang có.</p></div><button class="btn" data-act="source">Thêm nguồn tiền</button><div><h2>2. Chuyển dữ liệu từ Money Lover</h2><p class="sub">Chọn file CSV đã xuất. File được đọc ngay trên máy.</p></div><button class="btn alt" data-act="import">Nhập file CSV</button></div>`);
   else if (!n) out.push(empty('Chưa có khoản nào. Bấm dấu + để ghi.'));
   if (n && !list.length) out.push(`<section class="card top">${monthBox}</section>`);
   if (list.length) {
     const row = (attrs, icon, name, sub, v) => `<button class="row" ${attrs}>${badge(icon)}<span class="grow"><b>${name}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="n chev">${v}</span></button>`;
-    out.push(`<section class="tight"><h2>Nguồn tiền</h2><div class="card list">${dailySrcs().map(s => { const x = b.get(s.id); return row(`data-act="srcView" data-id="${esc(s.id)}"`, srcIcon(s), esc(s.name), [!x && 'chưa đếm lần nào', s.noTotal && 'không tính vào tổng'].filter(Boolean).join(' · '), x ? money(x.amount) : 'Chưa rõ'); }).join('')}${sv ? row('data-act="savings"', 'piggy', 'Tiết kiệm', [sv.out && 'có khoản không tính vào tổng', sv.lost && 'có khoản mất số dư ban đầu'].filter(Boolean).join(' · '), money(sv.amount)) : ''}</div></section>`);
+    out.push(`<section class="tight"><h2>Nguồn tiền</h2><div class="card list">${dailySrcs().map(s => { const x = b.get(s.id); return row(`data-act="srcView" data-id="${esc(s.id)}"`, srcIcon(s), esc(s.name), [!x && 'chưa đếm lần nào', s.noTotal && 'không tính vào tổng'].filter(Boolean).join(' · '), x ? money(x.amount) : 'Chưa rõ'); }).join('')}${sv ? row('data-act="savings"', 'piggy', 'Tiết kiệm', [sv.out && 'có khoản không tính vào tổng', sv.lost && 'có khoản mất số dư ban đầu'].filter(Boolean).join(' · '), money(sv.amount)) : ''}${!n && list.length < 3 ? '<button class="row" data-act="source"><span class="grow"><b>Thêm nguồn khác</b></span><span class="chev"></span></button>' : ''}</div></section>`);
   }
   if (n) out.push(`<section class="tight"><div class="head"><h2>Vừa ghi</h2><button class="link" data-act="seeBook">Xem sổ</button></div><div class="card list">${txns().sort(newest).slice(0, 3).map(t => txRow(t, true)).join('')}</div></section>`);
   const bs = budgetRows();

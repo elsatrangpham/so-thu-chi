@@ -30,7 +30,7 @@ const iso = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); retur
       assert(!a.equals(z), 'chạm mà không đổi gì: ' + sel); assert.equal(pa, pz, 'xê dịch khi chạm: ' + sel);
     };
     for (const s of ['nav .add', 'nav [data-k=book]', '.row[data-act=srcView]', '.row[data-act=tx]', 'main .link']) await press(s);
-    await p.tap('nav [data-k=more]'); await press('.tiles button'); await p.tap('nav [data-k=book]'); for (const s of ['.month button', '.caltog', '.srcf .btn']) await press(s); await p.tap('nav [data-k=home]');
+    await p.tap('nav [data-k=more]'); await press('.tiles button'); await p.tap('nav [data-k=book]'); for (const s of ['.month button', '[data-act=calToggle]', '.srcf .btn']) await press(s); await p.tap('nav [data-k=home]');
     await p.tap('.add'); await F('amount').fill('5'); await p.tap('.kpad .done'); for (const s of ['.seg [data-v=in]', '.seg [data-v=out]', '.chips [data-v=out-0]', '.chips .other', '.dayp button', '.gobar .btn', 'summary', '.bar .link']) await press('dialog ' + s);
     await act('catAll').tap(); await press('dialog .icons button'); await shot('nhom'); await c.close();
   }

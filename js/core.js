@@ -9,6 +9,8 @@ export { moneyIn };
 export const $ = (s, el = document) => el.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 export const { money, dmy, today } = L;
+/** Số chính ở đầu màn. Từ 1 tỷ thì cỡ chữ nhỏ lại để không chạm mép khung. */
+export const hero = v => `<p class="hero n${v.length > 14 ? ' long' : ''}">${v}</p>`;
 export const amt = (n, sign) => `<span class="n">${money(n, sign)}</span>`;
 // Thu xanh, chi đỏ, không ghi dấu. Chữ ẩn để trình đọc màn hình vẫn phân biệt được.
 export const tint = (n, dir = n) => `<span class="n ${dir > 0 ? 'plus' : dir < 0 ? 'minus' : ''}">${dir ? `<span class="vh">${dir > 0 ? 'tiền vào ' : 'tiền ra '}</span>` : ''}${money(Math.abs(n))}</span>`;
@@ -78,7 +80,7 @@ function sameSpot() {
   const s = 'button' + ['act', 'k', 'v', 'id', 'n'].filter(k => a.dataset[k] !== undefined).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join(''), focusVisible = a.matches(':focus-visible');
   return () => { if (document.activeElement === document.body) $(s, root)?.focus({ preventScroll: true, focusVisible }); };
 }
-const TABS = { home: 'Tổng quan', book: 'Sổ', report: 'Báo cáo', more: 'Thêm' };
+const TABS = { home: 'Tổng quan', book: 'Sổ', report: 'Báo cáo', more: 'Khác' };
 /** Cho màn vừa đóng trượt ra. Đây chỉ là phần hình còn lại, không nhận chạm nên màn bên dưới dùng được ngay. y: chỗ đang cuộn. far: các dòng nằm dưới mép màn hình, bỏ đi cho nhẹ. */
 function slideOut(el, y, far) {
   const g = document.createElement('div'), end = () => g.remove();

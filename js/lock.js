@@ -1,4 +1,4 @@
-// Khoá app: màn PIN phủ lên mọi thứ, Face ID qua passkey của máy, và mục cài đặt trong Thêm.
+// Khoá app: màn PIN phủ lên mọi thứ, Face ID qua passkey của máy, và mục cài đặt trong tab Khác.
 // Khoá chỉ che màn hình, không mã hoá dữ liệu.
 import { meta, replaceAll } from './db.js';
 import { $, esc, dmy, toast, sheet, field, opts, plain, ACT, U, render } from './core.js';
@@ -114,9 +114,9 @@ function drawForgot() {
   asking?.abort();
   const el = lockEl, bk = meta('backup'), face = !!readLock()?.face;
   el.innerHTML = `<div class="lockbox left stack"><h2 tabindex="-1">Quên PIN</h2>
-    ${face ? '<div class="note plain"><b>Mở bằng Face ID</b><br>Quay lại, bấm Face ID để mở app, rồi vào Thêm, Khoá app, Đổi PIN.</div>' : ''}
+    ${face ? '<div class="note plain"><b>Mở bằng Face ID</b><br>Quay lại, bấm Face ID để mở app, rồi vào Khác, Khoá app, Đổi PIN.</div>' : ''}
     <p>App không giữ PIN nên không xem lại hay lấy lại được. Nếu còn đoán được, bạn cứ thử tiếp: mỗi lần sai phải chờ lâu nhất 15 phút.</p>
-    <p>${face ? 'Nếu Face ID cũng không dùng được, cách' : 'Cách'} còn lại là <b>xoá toàn bộ dữ liệu của app trên máy này</b>, rồi khôi phục từ file sao lưu trong mục Thêm.</p>
+    <p>${face ? 'Nếu Face ID cũng không dùng được, cách' : 'Cách'} còn lại là <b>xoá toàn bộ dữ liệu của app trên máy này</b>, rồi khôi phục từ file sao lưu trong tab Khác.</p>
     <div class="note"><b>${bk ? `Lần sao lưu gần nhất: ${dmy(esc(bk))}.` : 'App chưa ghi nhận lần sao lưu nào.'}</b><br>${bk ? 'Mọi thứ ghi sau lần đó sẽ mất. Kiểm tra bạn còn giữ file sao lưu trước khi xoá.' : 'Nếu bạn không giữ file sao lưu nào thì xoá là mất hết, không lấy lại được.'}</div>
     <button class="btn" data-back>Quay lại nhập PIN</button>
     <label class="f"><span>Muốn xoá thì gõ chữ XOÁ HẾT</span><input autocomplete="off" autocapitalize="characters" data-word></label>
@@ -150,7 +150,7 @@ export function startLock() {
   for (const e of ['pageshow', 'focus', 'pointerdown', 'touchstart']) window.addEventListener(e, back);
 }
 
-// ---------- cài đặt trong Thêm ----------
+// ---------- cài đặt trong tab Khác ----------
 const padSheet = (title, pad) => { const me = sheet({ title, view: () => '<div class="slot"></div>' }); pinPad($('.slot', me.el), pad(me)); return me; };
 const changed = () => { if (U.tab === 'more') render(); };
 /** Đặt PIN mới, nhập hai lần. */

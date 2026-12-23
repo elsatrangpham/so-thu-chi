@@ -25,7 +25,7 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
 
   // ---- thanh dưới
   await seed(); const d0 = await db();
-  assert.deepEqual((await p.locator('nav button').allInnerTexts()).map(s => s.trim().split(/[\n,]/)[0]), ['Tổng quan', 'Sổ', '', 'Báo cáo', 'Thêm']);
+  assert.deepEqual((await p.locator('nav button').allInnerTexts()).map(s => s.trim().split(/[\n,]/)[0]), ['Tổng quan', 'Sổ', '', 'Báo cáo', 'Khác']);
   await tab('report'); assert.equal(await n(), 0); assert.equal(await p.innerText('main h1'), 'Báo cáo'); assert.equal(await p.getAttribute('nav [data-k=report]', 'aria-current'), 'page');
   const sel = k => p.locator(`main select[data-f=${k}]`), opt = k => sel(k).locator('option:checked').innerText(), y = k => p.locator(k).first().evaluate(e => e.getBoundingClientRect().top + scrollY);
   const at = [await y('.total'), await y('text=Chi vào đâu'), await y('.chart'), await y('text=Trung bình mỗi ngày'), await y('.how')]; assert.deepEqual(at, [...at].sort((a, b) => a - b)); assert(at[1] < 480, 'nhóm chi phải ở màn đầu: ' + at[1]);
@@ -59,7 +59,7 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
   // lần đếm không lệch gấp lại, mở ra vẫn sửa được, và giữ nguyên khi dữ liệu đổi
   assert.equal(await T().locator('details.past').count(), 2); assert.equal(await T().locator('details[open]').count(), 0); assert((await T().innerText()).includes('31/10/2026')); await T().locator('[data-act=past]').first().click(); await T().locator('[open] [data-act=recon]').first().waitFor();
   await T().locator('[data-act=recon]').first().click(); await T().locator('[data-act=keep]').click(); await w(); await T().locator('[data-act=close]').click(); assert.equal(await T().locator('details[open]').count(), 1); await T().locator('[open] [data-act=count]').click(); assert.equal(await T().locator('[data-f=date]').inputValue(), '2026-10-31'); await T().locator('[data-act=save]').click(); await w(200); assert.equal(await title(), 'Đếm tiền'); assert.equal(await n(), 1);
-  // từ Thêm, và đổi ngày đếm ngay trong đó; đếm hôm nay khi hạn là ngày khác
+  // từ tab Khác, và đổi ngày đếm ngay trong đó; đếm hôm nay khi hạn là ngày khác
   await seed(); await tab('more'); await p.click('main [data-act=counts]'); await T().locator('.btn.alt[data-act=count]').click(); assert.equal(await T().locator('[data-f=date]').inputValue(), '2026-12-23'); await T().locator('[data-act=close]').click(); await T().locator('[data-act=settings]').click(); assert.equal(await title(), 'Ngày đếm hằng tháng'); await close();
   // nhiều việc: 2 việc đầu và dòng còn lại, bấm thì hiện hết
   await seed({ backup: '2026-10-01', counts: [{ id: 'c2', date: '2026-11-10', items: { tm: 1 } }], recurring: [{ id: 'r', type: 'out', amount: 5, src: 'nh', cat: 'an', start: '2026-12-01', every: 1, unit: 'month', done: 0, note: '' }], txns: Array.from({ length: 20 }, (_, i) => ({ id: 'z' + i, t: 0, type: 'out', amount: 1, date: '2024-01-01', src: 'nh', cat: 'an', note: '', excl: false })), budgets: [{ id: 'an', amount: 1e5 }, { id: 'cf', amount: 1e5 }, { id: 'luong', amount: 1e5 }] });

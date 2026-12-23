@@ -172,7 +172,7 @@ export function bookBody() {
 }
 export function book() {
   const p = period(), n = chips();
-  return `<div class="head bookh"><h1>Sổ giao dịch</h1>${S.txns.size && !U.sel ? '<button class="link" data-act="selMode">Chọn</button>' : ''}</div><div class="tight"><div class="srcf"><input id="find" type="search" placeholder="Tìm khoản" aria-label="Tìm trong mọi tháng" value="${esc(U.find)}"><button class="btn alt" data-act="filterForm" aria-pressed="${!!n}">Lọc</button></div>${n}
+  return `<div class="head bookh"><h1>Sổ</h1>${S.txns.size && !U.sel ? '<button class="link" data-act="selMode">Chọn</button>' : ''}</div><div class="tight"><div class="srcf"><input id="find" type="search" placeholder="Tìm khoản" aria-label="Tìm trong mọi tháng" value="${esc(U.find)}"><button class="btn alt" data-act="filterForm" aria-pressed="${!!n}">Lọc</button></div>${n}
   ${U.find ? '' : p.unit === 'filter' ? '<p class="sub">Đang xem khoảng ngày của bộ lọc</p>' : periodPick(p)}</div><div id="book">${bookBody()}</div>`;
 }
 

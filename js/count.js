@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { S, uid, meta } from './db.js';
-import { $, esc, money, dmy, today, amt, txns, counts, srcs, isSaving, srcName, newest, toast, save, sheet, moneyIn, empty, txRow, sheets, ACT, listSheet, ask, at, day, dayPick } from './core.js';
+import { $, esc, hero, money, dmy, today, amt, txns, counts, srcs, isSaving, srcName, newest, toast, save, sheet, moneyIn, empty, txRow, sheets, ACT, listSheet, ask, at, day, dayPick } from './core.js';
 import { txForm } from './tx.js';
 import { onDay } from './counted.js';
 
@@ -99,7 +99,7 @@ export function reconView({ id, src }) {
       if (box) { $('.bar h2', box.el).textContent = name(); box.el.setAttribute('aria-label', name()); }
       if (!c || !Number.isFinite(c.items[src])) return empty('Lần đếm này đã bị xoá.');
       const r = L.reconcile(txns(), counts(), c, src);
-      if (r.status === 'first') return `<div class="stack"><h2>${esc(srcName(src))}</h2><div class="card top"><p class="sub">Số dư lúc bắt đầu, cuối ngày ${dmy(c.date)}</p><p class="hero n">${money(r.actual)}</p></div><p class="sub">Chưa có gì để so. Lần đếm sau, app lấy số này cộng trừ các khoản đã ghi rồi so với số bạn đếm.</p></div>`;
+      if (r.status === 'first') return `<div class="stack"><h2>${esc(srcName(src))}</h2><div class="card top"><p class="sub">Số dư lúc bắt đầu, cuối ngày ${dmy(c.date)}</p>${hero(money(r.actual))}</div><p class="sub">Chưa có gì để so. Lần đếm sau, app lấy số này cộng trừ các khoản đã ghi rồi so với số bạn đếm.</p></div>`;
       const row = (n, v) => v ? `<tr><td>${n}</td><td>${amt(v, true)}</td></tr>` : '';
       const l = txns().filter(t => (t.src === src || t.dst === src) && t.date > r.base.date && t.date <= c.date).sort(newest);
       if (r.status === 'diff') did = true;
