@@ -152,14 +152,16 @@ function settle(i) {
 }
 /** Kéo màn để khung của ô, và hàng nút chọn nhóm hay chọn người ngay dưới nếu có, nằm giữa thanh tiêu đề và bàn phím. */
 function reveal(i, d) {
-  const b = i.closest('.amount,.f') || i.closest('.calc'), chip = b.matches('.amount') && $('.chips button', b.nextElementSibling || b), low = (chip || b).getBoundingClientRect().bottom, at = i.getBoundingClientRect(), top = ($('.bar', d)?.getBoundingClientRect().bottom || 0) + 8, end = innerHeight - box.offsetHeight - 4;
+  const b = i.closest('.amount,.f') || i.closest('.calc'), chip = b.matches('.amount') && $('.chips button', b.nextElementSibling || b), low = (chip || b).getBoundingClientRect().bottom, at = i.getBoundingClientRect(), top = ($('.bar', d)?.getBoundingClientRect().bottom || 0) + 8, end = innerHeight - box.offsetHeight - 4 + (d === document.body ? 0 : d.getBoundingClientRect().top); // màn đang trượt vào thì tính theo màn
   if (low > end) d.scrollTop += Math.min(low - end, at.top - top);
   else if (at.top < top) d.scrollTop -= top - at.top + 20;
 }
-/** Vẽ lại form: gọi trước, trả hàm gọi sau khi vẽ. stay(tên ô): còn giữ bàn phím không. */
+/** Ô đang gõ còn nằm trong vùng nhìn thấy, giữa thanh tiêu đề và bàn phím. */
+const seen = d => { const r = cur.getBoundingClientRect(); return r.bottom > ($('.bar', d)?.getBoundingClientRect().bottom || 0) && r.top < innerHeight - box.offsetHeight; };
+/** Vẽ lại form: gọi trước, trả hàm gọi sau khi vẽ. stay(tên ô): còn giữ bàn phím không. Ô đã khuất thì đóng, vì giữ lại là màn nhảy về ô đó. */
 export function redraw(d, stay) {
   if (!cur || home() !== d) return () => {};
-  const k = cur.dataset.f, y = stay(k), was = first, v = cur.value, o = old;
+  const k = cur.dataset.f, y = stay(k) && seen(d), was = first, v = cur.value, o = old;
   if (!y) { hide(); return () => {}; }
   return () => {
     const i = $(`[data-money][data-f="${CSS.escape(k)}"]`, d);
