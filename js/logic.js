@@ -329,14 +329,14 @@ export function people(txns) {
 }
 
 // ---------- máy tính trong ô số tiền ----------
-const calcChars = s => s.replace(/[*xX]/g, '×').replace(/[/:]/g, '÷').replace(/[-–]/g, '−').replace(/[^\d+−×÷,]/g, '');
+const signs = s => s.replace(/[*xX]/g, '×').replace(/[/:]/g, '÷').replace(/[-–]/g, '−'), calcChars = s => signs(s).replace(/[^\d+−×÷]/g, '');
 export const calcLen = s => calcChars(s).length;
-/** Có phép tính hay số lẻ cần tính không. Dấu trừ đứng đầu là số âm, không phải phép tính. */
-export const hasOp = s => /.[+−×÷]|,/.test(s);
+/** Có phép tính không. Dấu trừ đứng đầu là số âm, không phải phép tính. */
+export const hasOp = s => /.[+−×÷]/.test(s);
 /** Dọn chữ gõ vào thành biểu thức có dấu chấm hàng nghìn. Hai dấu liền nhau thì giữ dấu sau. neg: cho số âm ở đầu. */
 export const calcText = (s, neg) => {
   const c = calcChars(s), t = c.replace(/^[+−×÷]+/, '').replace(/[+−×÷]+(?=[+−×÷])/g, '')
-    .replace(/[\d,]+/g, d => { const [a, ...r] = d.split(','); return (a.replace(/^0+(?=\d)/, '').slice(0, 13) || '0').replace(/\B(?=(\d{3})+$)/g, '.') + (r.length ? ',' + r.join('').slice(0, 4) : ''); });
+    .replace(/\d+/g, d => d.replace(/^0+(?=\d)/, '').slice(0, 13).replace(/\B(?=(\d{3})+$)/g, '.'));
   return (neg && c[0] === '−' ? '−' : '') + t.replace(/[+−×÷](?=.)/g, ' $& ').replace(/[+−×÷]$/, ' $&');
 };
 /** Bỏ dấu tính còn thừa ở cuối. */
@@ -361,6 +361,12 @@ export const pasteText = s => s.replace(/\d[\d.,]*/g, d => {
   const p = d.replace(/[.,]+$/, '').split(/[.,]/), l = p.at(-1);
   return p.length === 1 || l.length === 3 ? p.join('') : p.slice(0, -1).join('') + ',' + l;
 }).replace(/[^\d+−×÷*/:xX,\-–]/g, '');
+/** Ô tiền không giữ số lẻ. Số dán có phần lẻ thì tính luôn cả phép tính, chưa tính được thì làm tròn từng số. */
+export const noFraction = (s, neg) => {
+  if (!s.includes(',')) return s;
+  const x = signs(s);
+  return String(calc(x, neg).value ?? x.replace(/[.\s]/g, '').replace(/\d+,\d*/g, d => Math.round(+d.replace(',', '.'))));
+};
 /** Số tiền hay ghi: gần đây nặng điểm hơn, đúng nhóm đứng trước, thiếu thì lấy thêm cùng loại. */
 export function amountHints(txns, { type, cat }, now, max = 8) {
   const lim = [30, 90, 365].map(n => addDays(now, -n)), near = new Map(), same = new Map();

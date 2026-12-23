@@ -37,13 +37,13 @@ export function home() {
   if (!list.length) out.push(`<div><h1>Sổ Thu Chi</h1><p class="sub">Dữ liệu chỉ lưu trên máy này.</p></div><div class="card stack"><div><h2>1. Thêm nguồn tiền</h2><p class="sub">Tiền mặt, ngân hàng, ví điện tử, kèm số dư đang có.</p></div><button class="btn" data-act="source">Thêm nguồn tiền</button><div><h2>2. Chuyển dữ liệu từ Money Lover</h2><p class="sub">Chọn file CSV đã xuất. File được đọc ngay trên máy.</p></div><button class="btn alt" data-act="import">Nhập file CSV</button></div>`);
   else if (!n) out.push(empty('Chưa có khoản nào. Bấm dấu + để ghi.'));
   if (n && !list.length) out.push(`<section class="card top">${monthBox}</section>`);
-  if (n) out.push(`<section class="tight"><div class="head"><h2>Vừa ghi</h2><button class="link" data-act="tab" data-k="book">Xem sổ</button></div><div class="card list">${txns().sort(newest).slice(0, 3).map(t => txRow(t, true)).join('')}</div></section>`);
-  const bs = budgetRows();
-  if (bs) out.push(`<section class="tight"><div class="head"><h2>Ngân sách</h2><button class="link" data-act="budgets">Xem hết</button></div><div class="card list">${bs}</div></section>`);
   if (list.length) {
     const row = (attrs, icon, name, sub, v) => `<button class="row" ${attrs}>${badge(icon)}<span class="grow"><b>${name}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="n chev">${v}</span></button>`;
     out.push(`<section class="tight"><h2>Nguồn tiền</h2><div class="card list">${dailySrcs().map(s => { const x = b.get(s.id); return row(`data-act="srcView" data-id="${esc(s.id)}"`, srcIcon(s), esc(s.name), [!x && 'chưa đếm lần nào', s.noTotal && 'không tính vào tổng'].filter(Boolean).join(' · '), x ? money(x.amount) : 'Chưa rõ'); }).join('')}${sv ? row('data-act="savings"', 'piggy', 'Tiết kiệm', [sv.out && 'có khoản không tính vào tổng', sv.lost && 'có khoản mất số dư ban đầu'].filter(Boolean).join(' · '), money(sv.amount)) : ''}</div></section>`);
   }
+  if (n) out.push(`<section class="tight"><div class="head"><h2>Vừa ghi</h2><button class="link" data-act="tab" data-k="book">Xem sổ</button></div><div class="card list">${txns().sort(newest).slice(0, 3).map(t => txRow(t, true)).join('')}</div></section>`);
+  const bs = budgetRows();
+  if (bs) out.push(`<section class="tight"><div class="head"><h2>Ngân sách</h2><button class="link" data-act="budgets">Xem hết</button></div><div class="card list">${bs}</div></section>`);
   return out.join('');
 }
 PAGES.home = home;

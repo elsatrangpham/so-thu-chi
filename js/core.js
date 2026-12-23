@@ -95,7 +95,8 @@ export function sheet({ title, f = {}, view, save: onSave, saveLabel = 'Lưu', a
     el, f, live,
     /** keep: đang mở bàn phím tiền thì giữ nguyên. Không thì chỉ giữ khi ô còn trống. */
     draw(keep) {
-      const y = el.scrollTop, after = redraw(el, k => keep === true || f[k] == null), open = new Map([...el.querySelectorAll('details[id]')].map(d => [d.id, d.open]));
+      const y = el.scrollTop, v = { ...f }, had = { ...ex }, after = redraw(el, k => keep === true || f[k] == null), open = new Map([...el.querySelectorAll('details[id]')].map(d => [d.id, d.open]));
+      Object.assign(f, v); for (const k in ex) if (!had[k]) delete ex[k]; // đóng bàn phím không được ghi đè số app vừa điền
       $('.body', el).innerHTML = view(f);
       for (const [id, o] of open) { const d = $('#' + id, el); if (d) d.open = o; }
       el.querySelectorAll('[data-money]').forEach(i => { if (ex[i.dataset.f]) { i.value = ex[i.dataset.f]; showCalc(i); } });

@@ -257,3 +257,6 @@ dialog.foot.kp #toast{bottom:calc(var(--kph) + 12px)}
 @media(max-width:350px){.tiles button:first-child{flex-wrap:wrap;row-gap:4px}.tiles button:first-child .tag{flex-basis:100%;text-align:center}}
 /* báo ngay khi số tiền vượt số còn nợ */
 .amount .over{margin-top:8px;font-size:15px;color:var(--out-t)}[data-owed] .err{color:var(--out-t)}.amount:has(.bad-in) .over,.f:has(.bad-in) [data-owed]{display:none}
+/* số cũ sắp bị thay */
+.amt[data-old]::before{content:attr(data-old);content:attr(data-old) / "";position:absolute;z-index:1;right:31px;top:50%;transform:translateY(-50%);display:flex;justify-content:flex-end;box-sizing:border-box;max-width:calc(100% - 39px);overflow:hidden;padding:0 4px;border-radius:6px;background:var(--brand);color:var(--on);font:var(--of);line-height:1.25;font-variant-numeric:tabular-nums;pointer-events:none}
+.amt[data-old] input{caret-color:transparent}

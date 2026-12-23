@@ -31,11 +31,19 @@ export const calcError = i => L.hasOp(i.value) ? L.calc(i.value, signed(i)).erro
 export const moneyIn = (k, v, { big, signed, name = 'Số tiền' } = {}) => `<div class="calc"><div class="amt"><input data-f="${esc(k)}" data-money ${signed ? 'data-signed' : ''} class="${big ? 'big' : ''}" inputmode="none" enterkeyhint="done" autocomplete="off" aria-label="${esc(name)}" placeholder="0" value="${moneyVal(v)}"></div><output aria-live="polite"></output></div>`;
 
 // ---------- bàn phím ----------
-const KEYS = [['C', 'Xoá hết', 'op'], ['÷', 'Chia', 'op'], ['×', 'Nhân', 'op'], ['del', 'Xoá một số', 'op'], ['7'], ['8'], ['9'], ['−', 'Trừ', 'op'], ['4'], ['5'], ['6'], ['+', 'Cộng', 'op'], ['1'], ['2'], ['3'], ['ok', 'Xong', 'done'], ['0'], ['000', 'Ba số không'], [',', 'Dấu phẩy thập phân']];
+const KEYS = [['C', 'Xoá hết', 'op'], ['÷', 'Chia', 'op'], ['×', 'Nhân', 'op'], ['del', 'Xoá một số', 'op'], ['7'], ['8'], ['9'], ['−', 'Trừ', 'op'], ['4'], ['5'], ['6'], ['+', 'Cộng', 'op'], ['1'], ['2'], ['3'], ['ok', 'Xong', 'done'], ['0'], ['00', 'Hai số không'], ['000', 'Ba số không']];
 const FACE = { del: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7zM11.5 9.5l5 5M16.5 9.5l-5 5"/></svg>', ok: 'Xong' };
-let box, cur = null, turn = 0, first = '', down = false, hot = false, hotT, rep, late = false, scroll = null;
+let box, cur = null, turn = 0, first = '', down = false, hot = false, hotT, rep, late = false, scroll = null, old = false, born = 0;
 const home = () => cur?.closest('dialog') || document.body;
 const fire = (i, type = 'input') => i.dispatchEvent(new Event(type, { bubbles: true }));
+/** Số có sẵn trong ô: chữ số gõ đầu tiên sẽ thay nó, nên tô nền như đang được chọn. */
+function setOld(v) {
+  const a = cur?.closest('.amt');
+  old = v;
+  if (!a) return;
+  if (v) { const c = getComputedStyle(cur); a.dataset.old = cur.value; a.style.setProperty('--of', `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`); } else delete a.dataset.old;
+  $('[role=status]', box).textContent = v ? `Gõ số mới để thay ${cur.value}` : '';
+}
 function build() {
   box = document.createElement('div');
   box.className = 'kpad'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Bàn phím số tiền');
@@ -64,16 +72,19 @@ function build() {
 /** Chèn chữ tại con trỏ. fill: điền trọn một số, chỉ nối vào khi ngay trước con trỏ là dấu tính. */
 function put(s, fill) {
   const i = cur;
-  if (!i?.isConnected) return;
+  if (!i?.isConnected || !s) return;
   if (document.activeElement !== i) i.focus({ preventScroll: true });
   let a = i.selectionStart ?? i.value.length, z = i.selectionEnd ?? a;
-  if (fill && !(z === i.value.length && /[+−×÷]\s*$/.test(i.value.slice(0, a)))) { a = 0; z = i.value.length; }
-  i.value = i.value.slice(0, a) + s + i.value.slice(z); i.setSelectionRange(a + s.length, a + s.length);
+  if (old) { z = i.value.length; a = /\d/.test(s) ? 0 : z; } // chữ số thì thay số cũ, dấu tính thì tính tiếp
+  else if (fill && !(z === i.value.length && /[+−×÷]\s*$/.test(i.value.slice(0, a)))) { a = 0; z = i.value.length; }
+  const end = i.value.slice(z), v = L.noFraction(i.value.slice(0, a) + s + end, signed(i)), p = v.endsWith(end) ? v.length - end.length : v.length;
+  i.value = v; i.setSelectionRange(p, p);
   sent(i);
 }
 function sent(i) { fire(i); reveal(i, home()); $('[role=status]', box).textContent = i.value; }
 function erase() {
   const i = cur;
+  if (old) i.setSelectionRange(i.value.length, i.value.length);
   let a = i.selectionStart, z = i.selectionEnd;
   if (a === z) { while (a > 0 && '. '.includes(i.value[a - 1])) a--; z = a; a = Math.max(0, a - 1); }
   i.value = i.value.slice(0, a) + i.value.slice(z); i.setSelectionRange(a, a);
@@ -97,7 +108,7 @@ function done() {
 export function hide() {
   const i = cur, d = home();
   if (!i) return;
-  cur = null; late = false;
+  setOld(false); cur = null; late = false;
   clearTimeout(rep);
   if (i.isConnected) {
     const r = L.hasOp(i.value) && L.calc(i.value, signed(i));
@@ -117,13 +128,13 @@ function hintRow() {
 function show(i) {
   if (!box) build();
   if (cur === i) return;
-  if (cur) { const old = cur; cur = null; settle(old); }
+  if (cur) { const o = cur; setOld(false); cur = null; settle(o); }
   const d = i.closest('dialog') || document.body, up = box.classList.contains('up') && box.parentElement === d;
-  cur = i; first = i.value; turn++;
+  cur = i; first = i.value; turn++; born = Date.now();
   if (!up) { box.classList.remove('up'); d.append(box); }
   hintRow();
-  $('[role=status]', box).textContent = '';
   i.closest('.calc').classList.add('on');
+  setOld(/\d/.test(i.value) && !L.hasOp(i.value));
   d.style.setProperty('--kph', box.offsetHeight + 'px'); d.classList.add('kp');
   if (!up) { box.offsetHeight; box.classList.add('up'); }
   scroll = () => { if (cur === i) reveal(i, d); };
@@ -148,13 +159,14 @@ function reveal(i, d) {
 /** Vẽ lại form: gọi trước, trả hàm gọi sau khi vẽ. stay(tên ô): còn giữ bàn phím không. */
 export function redraw(d, stay) {
   if (!cur || home() !== d) return () => {};
-  const k = cur.dataset.f, y = stay(k), was = first;
+  const k = cur.dataset.f, y = stay(k), was = first, v = cur.value, o = old;
   if (!y) { hide(); return () => {}; }
   return () => {
     const i = $(`[data-money][data-f="${CSS.escape(k)}"]`, d);
     cur = null;
     if (!i) { box.classList.remove('up'); return d.classList.remove('kp'); }
     i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); show(i); first = was;
+    if (!o && i.value === v) setOld(false); // đang gõ dở thì gõ tiếp, số do app vừa điền thì thay được
   };
 }
 const isMoney = t => t?.dataset?.money !== undefined;
@@ -169,13 +181,21 @@ for (const t of ['pointerup', 'mouseup', 'pointercancel']) document.addEventList
 document.addEventListener('click', e => {
   if (!cur) return;
   // Chạm lần đầu vào ô đã có số: để con trỏ ở cuối. Lần sau thì đặt đâu tuỳ ý.
-  if (e.target === cur) { if (late) { late = false; cur.setSelectionRange(cur.value.length, cur.value.length); } return; }
+  if (e.target === cur) { if (late) { late = false; cur.setSelectionRange(cur.value.length, cur.value.length); } else setOld(false); return; }
   const i = cur, n = turn;
   if (i.closest('.calc').contains(e.target)) return i.focus({ preventScroll: true }); // chạm vào chữ đ hay dòng kết quả
   if (!box.contains(e.target)) setTimeout(() => { if (turn === n) hide(); }); // iPhone không tự rời ô khi chạm vào khoảng trống
 }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && isMoney(e.target)) { e.preventDefault(); if (cur) done(); } });
-document.addEventListener('beforeinput', e => { if (e.inputType === 'deleteContentBackward' && e.target === cur && cur.selectionStart === cur.selectionEnd) { e.preventDefault(); erase(); } });
+document.addEventListener('beforeinput', e => {
+  if (!cur || e.target !== cur || !e.cancelable) return;
+  if (e.inputType === 'deleteContentBackward') { if (old || cur.selectionStart === cur.selectionEnd) { e.preventDefault(); erase(); } }
+  else if (e.data?.length > 1) { e.preventDefault(); put(L.pasteText(e.data)); } // đọc chính tả, tự điền: hiểu như số dán
+  else if (old && e.data) { e.preventDefault(); if (/[\d+−×÷*/:xX\-–]/.test(e.data)) put(e.data); }
+});
+document.addEventListener('input', e => { if (old && e.target === cur) setOld(false); }, true);
+// Dời con trỏ hay bôi chọn trong số cũ thì gõ chèn bình thường. Lúc vừa chạm vào, máy tự đặt con trỏ nên bỏ qua.
+document.addEventListener('selectionchange', () => { if (old && Date.now() - born > 600 && document.activeElement === cur && cur.selectionStart !== cur.value.length) setOld(false); });
 document.addEventListener('paste', e => {
   if (e.target !== cur) return;
   e.preventDefault();
