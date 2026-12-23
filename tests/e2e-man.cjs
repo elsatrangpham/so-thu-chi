@@ -40,7 +40,7 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
   if (await n()) await p.evaluate(async () => { (await import('./js/core.js')).sheets.slice().forEach(s => s.close()); });
 
   // ---- Tổng quan: thứ tự và đường tới Đếm tiền
-  await tab('home'); const h = await main(), pos = ['Tổng số dư', 'Đếm tiền 30/11', 'Vừa ghi', 'Ngân sách', 'Nguồn tiền'].map(s => h.indexOf(s)); assert(pos.every((v, i) => v >= 0 && (!i || v > pos[i - 1])), h);
+  await tab('home'); const h = await main(), pos = ['Tổng số dư', 'Đếm tiền 30/11', 'Nguồn tiền', 'Vừa ghi', 'Ngân sách'].map(s => h.indexOf(s)); assert(pos.every((v, i) => v >= 0 && (!i || v > pos[i - 1])), h);
   assert(!h.includes('Thêm nguồn') && !h.includes('Mốc đếm')); assert.equal(await p.locator('main [data-act=tx]').count(), 3); assert(h.includes('Hôm nay') && h.includes('Hôm qua') && !/\d\d\/\d\d\/2026/.test(h), h);
   assert.equal(await dot(), 1); await tab('more'); assert((await p.innerText('main [data-act=counts]')).includes('tới hạn 30/11')); await shot('them');
   // tới hạn: 1 chạm từ Tổng quan là tới ô nhập, đúng ngày hạn. Không lộ số theo sổ trước khi nhập

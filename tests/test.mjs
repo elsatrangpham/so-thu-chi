@@ -390,10 +390,12 @@ test('tên trong ghi chú tự động của Money Lover', () => {
   for (const [n, t, v] of [['Cô Bình 💐 trả nợ', 'collect', 'Cô Bình'], ['Anh Hai ❤️ trả nợ', 'collect', 'Anh Hai'], ['Hoa Lớp Trưởng (Tổ 2) 🥟 trả nợ', 'collect', 'Hoa Lớp Trưởng (Tổ 2)'], ['Lan ❤️ trả nợ tiền vở', 'collect', 'Lan'], ['Trả cho Mèo Mun 🐱', 'repay', 'Mèo Mun'],
     ['Ai đó trả nợ', 'collect', ''], ['Trả cho ai đó', 'repay', ''], ['Mua gạo', 'lend', null], ['Tiền trả nợ', 'collect', null], ['trả nợ', 'collect', null], ['Lan trả nợ', 'lend', null]]) assert.equal(C.autoName(n, t), v, n);
 });
-test('máy tính: số âm, dấu phẩy thập phân, số dán', () => {
+test('máy tính: số âm, số dán có phần lẻ', () => {
   assert.equal(L.calcText('-50000+20000', true), '−50.000 + 20.000'); assert.equal(L.calc('−50.000 + 20.000', true).value, -30000); assert.equal(L.calc('5−5', true).value, 0); assert.equal(L.calcText('-', true), '−');
-  assert.equal(L.calcText('1,5,2*100000'), '1,52 × 100.000'); assert.equal(L.calc('100.000 × 1,5').value, 150000); assert.equal(L.calc('10 ÷ 2,5').value, 4); assert.equal(L.calc('1,5').value, 2); assert.equal(L.calc('45,').value, 45); assert.equal(L.calcText(','), '0,');
-  assert.equal(L.hasOp('−5'), false); assert.equal(L.hasOp('−5 + 1'), true); assert.equal(L.hasOp('1,5'), true); assert.equal(L.calcTrim('45.000 +'), '45.000'); assert.equal(L.calcTrim('−'), '−');
+  assert.equal(L.calcText('1,5*100000'), '15 × 100.000'); assert.equal(L.calcText(','), ''); // ô tiền không có phím dấu phẩy
+  for (const [a, b] of [['1250000,5', '1250001'], ['1250000,00', '1250000'], ['100.000 × 1,5', '150000'], ['10 ÷ 2,5', '4'], ['1,5 +', '2+'], ['0,4', '0'], ['45.000', '45.000']]) assert.equal(L.noFraction(a), b, a);
+  assert.equal(L.noFraction('-20000,5', true), '-20001'); assert.equal(L.calc('10.000 ÷ 3').value, 3333);
+  assert.equal(L.hasOp('−5'), false); assert.equal(L.hasOp('−5 + 1'), true); assert.equal(L.calcTrim('45.000 +'), '45.000'); assert.equal(L.calcTrim('−'), '−');
   for (const [a, b] of [['1,250,000.00', '1250000,00'], ['1.250.000,5 đ', '1250000,5'], ['1.250.000', '1250000'], ['45,000', '45000'], ['1.5', '1,5'], ['-20.000', '-20000'], ['45.000 + 30.000', '45000+30000'], ['45.000.', '45000']]) assert.equal(L.pasteText(a), b, a);
 });
 test('số gợi ý: đúng nhóm trước, cùng loại sau, gần đây nặng điểm hơn', () => {
@@ -456,4 +458,8 @@ test('ngày viết ngắn không nhầm năm', () => {
 test('ghi chú "Trả trước" không phải tên người', () => {
   assert.equal(C.nameFromNote('Trả trước'), '');
   assert.equal(C.nameFromNote('Minh trả trước'), 'Minh');
+});
+test('phím 00 và 000: không tạo số vô nghĩa', () => {
+  for (const [a, b] of [['00', '0'], ['000', '0'], ['0005', '5'], ['45.000 + 00', '45.000 + 0'], ['45.000 + 0007', '45.000 + 7'], ['1200', '1.200'], ['5000', '5.000']]) assert.equal(L.calcText(a), b, a);
+  assert.match(L.calc('45.000 ÷ 0').error, /chia được cho 0/);
 });
