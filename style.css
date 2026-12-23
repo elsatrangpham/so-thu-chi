@@ -254,3 +254,4 @@ b.go::after{content:"›";padding-left:6px;color:var(--dim);font-weight:400}
 /* form có nút Lưu ghim ở đáy */
 dialog.foot[open]{display:flex;flex-direction:column}.foot>.bar,.foot>.gobar{flex:none}.foot>.body{flex:1 0 auto;padding-bottom:20px}.foot>.gobar{margin:0}.foot>.gobar .btn{width:100%}
 dialog.foot.kp #toast{bottom:calc(var(--kph) + 12px)}
+@media(max-width:350px){.tiles button:first-child{flex-wrap:wrap;row-gap:4px}.tiles button:first-child .tag{flex-basis:100%;text-align:center}}
