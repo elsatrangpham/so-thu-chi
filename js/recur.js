@@ -7,7 +7,7 @@ import { txFields, txChange, txCheck, txForm, withField, countNote, clean } from
 
 const soon = (a, b) => L.recurDate(a) < L.recurDate(b) ? -1 : 1;
 export const dueRules = () => all('recurring').filter(r => !r.paused && !L.recurEnded(r) && L.recurDate(r) <= today()).sort(soon);
-const endText = r => r.times ? `còn ${Math.max(0, r.times - r.done)} kỳ` : r.until ? `đến ${dmy(r.until)}` : '';
+const endText = r => r.times && r.done >= r.times ? `đủ ${r.times} kỳ` : r.times ? `còn ${Math.max(0, r.times - r.done)} kỳ` : r.until ? `đến ${dmy(r.until)}` : '';
 // Xử lý xong thì kỳ sau hiện đúng chỗ cũ, nên bỏ qua cú chạm liền sau đó để không ghi nhầm hai kỳ.
 let quiet = 0;
 const once = fn => async d => { if (Date.now() < quiet) return; quiet = Infinity; try { await fn(S.recurring.get(d.id)); } finally { quiet = Date.now() + 500; } };
