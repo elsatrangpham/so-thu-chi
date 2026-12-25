@@ -44,15 +44,10 @@ export function loanOpts(f) {
   if (!type || !f.person?.trim()) return [];
   const key = L.personKey(f);
   return L.loansOf(txns().filter(t => t.id !== f.id && L.personKey(t) === key), type).loans
-    .sort((a, b) => (b.left > 0) - (a.left > 0) || (a.t.date < b.t.date ? 1 : -1))
-    .map(({ t, left }) => [t.id, `${dmy(t.date)}: ${money(t.amount)}, ${left > 0 ? `còn ${money(left)}` : 'đã trả đủ'}${t.note ? ` (${t.note.slice(0, 30)})` : ''}`]);
+    .sort((a, b) => (b.due > 0) - (a.due > 0) || (a.t.date < b.t.date ? 1 : -1))
+    .map(({ t, due }) => [t.id, `${dmy(t.date)}: ${due > 0 ? `còn ${money(due)}` : 'đã trả đủ'}${t.note ? ` (${t.note.slice(0, 30)})` : ''}`]);
 }
-/** Vì sao từng khoản cộng lại nhiều hơn số còn nợ: có lần trả chưa rõ cho khoản nào. */
-function looseWhy(f) {
-  const { loans, looseSum } = L.loansOf(txns().filter(t => t.id !== f.id && L.personKey(t) === L.personKey(f)), f.type === 'collect' ? 'lend' : 'borrow'), who = esc(f.person.trim());
-  return looseSum && loans.some(x => x.left > 0) ? `<p class="sub">${f.type === 'collect' ? `${who} đã trả` : `Bạn đã trả ${who}`} ${money(looseSum)} chưa rõ cho khoản nào. Số này đã trừ vào tổng nợ, chưa trừ vào từng khoản.</p>` : '';
-}
-const loanField = f => { const l = loanOpts(f); return l.length ? field(f.type === 'collect' ? 'Thu cho khoản đã cho vay' : 'Trả cho khoản đã vay', `<select data-f="loan">${opts([['', 'Chưa rõ trả cho khoản nào'], ...l], f.loan || '')}</select>`) + looseWhy(f) : ''; };
+const loanField = f => { const l = loanOpts(f); return l.length ? field(f.type === 'collect' ? 'Thu cho khoản đã cho vay' : 'Trả cho khoản đã vay', `<select data-f="loan">${opts([['', 'Chưa rõ trả cho khoản nào'], ...l], f.loan || '')}</select>`) : ''; };
 const WHO = { lend: 'Cho ai vay', borrow: 'Vay của ai', collect: 'Ai trả', repay: 'Trả cho ai' };
 const pays = f => f.type === 'collect' || f.type === 'repay';
 const owes = (type, name, left) => type === 'collect' ? `${name} còn nợ ${money(left)}` : `Bạn còn nợ ${name} ${money(left)}`;
@@ -170,7 +165,7 @@ export function txForm(pre = {}, rule) {
         const fill = f.amount == null || l.some(x => x.left === f.amount);
         if (fill) { f.amount = p.left; me.calc('amount'); }
         auto = { name: p.name, amount: fill ? p.left : NaN };
-        const open = L.loansOf(p.txns, f.type === 'collect' ? 'lend' : 'borrow').loans.filter(x => x.left > 0);
+        const open = L.loansOf(p.txns, f.type === 'collect' ? 'lend' : 'borrow').loans.filter(x => x.due > 0);
         f.person = p.name; f.loan = open.length === 1 ? open[0].t.id : ''; me.ok('person', 'amount'); me.draw();
       },
       // Chưa sửa gì thì đóng form cũ; đang sửa dở thì để form cũ nằm dưới cho khỏi mất.

@@ -37,6 +37,7 @@ await p.click('nav >> text=Khác');
 async function pick(sel,f){const [fc]=await Promise.all([p.waitForEvent('filechooser'),p.locator(sel).last().click()]);await fc.setFiles(f)}
 await pick('main [data-act=import]',D+'ml.csv');await T().waitFor();await shot('6');await T().locator('[data-act=next]').click();await shot('7');await T().locator('[data-act=next]').click();await shot('8');
 let x=await T().innerText();assert(/Sẽ nhập\s+3000/.test(x),x);assert(/Không nhập được\s+1/.test(x));
+const still=p.getByRole('button',{name:'Vẫn nhập hết'});if(await still.count())await still.click(); // tuỳ ngày chạy có thể có khoản nghi trùng
 let t0=Date.now();await T().locator('[data-act=go]').click();await p.waitForSelector('text=Đã nhập 3000');console.log('nhập ms',Date.now()-t0);await shot('9');
 await p.click('nav >> text=Khác');await pick('main [data-act=import]',D+'ml.csv');await T().locator('[data-act=next]').click();await T().locator('[data-act=next]').click();assert(/bỏ qua\s+3000/.test(await T().innerText()));await T().locator('[data-act=close]').click();await p.click('.ask [data-ask=yes]');
 // báo cáo

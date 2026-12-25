@@ -306,6 +306,7 @@ export const linkOk = (t, o) => !!o && ORIGIN[t.type] === o.type && personKey(t)
  * Các khoản gốc của một người theo một chiều. list: các khoản của người đó, type: 'lend' | 'borrow'.
  * loans: [{ t, paid, left, pays }] (left âm là trả dư); loose: lần trả chưa gắn, hoặc khoản gốc không còn.
  * Tổng left trừ looseSum luôn bằng số còn nợ mà debts() tính.
+ * due: còn nợ của từng khoản để hiển thị. Tiền chưa rõ trả cho khoản nào (cả phần trả dư) trừ vào khoản cũ nhất trước.
  */
 export function loansOf(list, type) {
   const loans = new Map(), loose = [];
@@ -316,7 +317,13 @@ export function loansOf(list, type) {
     const o = loans.get(t.loan);
     if (o && linkOk(t, o.t)) { o.pays.push(t); o.paid += t.amount; o.left -= t.amount; } else { loose.push(t); looseSum += t.amount; }
   }
-  return { loans: [...loans.values()], loose, looseSum };
+  const all = [...loans.values()];
+  let pool = all.reduce((a, l) => a + Math.max(0, -l.left), looseSum);
+  for (const l of [...all].sort((a, b) => a.t.date.localeCompare(b.t.date) || (a.t.t || 0) - (b.t.t || 0))) {
+    const open = Math.max(0, l.left), used = Math.min(open, pool);
+    l.due = open - used; pool -= used;
+  }
+  return { loans: all, loose, looseSum };
 }
 /** Tên người đã ghi, người gần đây nhất đứng trước. */
 export function people(txns) {

@@ -252,6 +252,8 @@ Object.assign(ACT, {
   nowMonth: () => setPer(L.periodOf(today(), 'month')),
   moreRows: () => { limit += STEP; $('#book').innerHTML = bookBody(); },
   /** Mở Sổ tháng này, bỏ tìm và lọc. id: chỉ xem một nguồn. */
+  // Mọi khoản của một người, ở mọi thời gian
+  seePerson: d => { bookNow(); U.adv = { ...NONE, person: d.name }; U.per = { month: U.month, p: L.periodOf(today(), 'all') }; ACT.tab({ k: 'book', top: 1 }); },
   seeBook: d => { bookNow(); U.filter = d.id || ''; ACT.tab({ k: 'book', top: 1 }); },
   perMonth: () => pickPeriod('u:month'),
   filterForm,

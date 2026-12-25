@@ -169,6 +169,9 @@ test('vay nợ từng khoản, tổng theo người không đổi', () => {
   const p = ds[0], x = L.loansOf(p.txns, 'lend'), y = L.loansOf(p.txns, 'borrow');
   assert.deepEqual(x.loans.map(o => [o.t.id, o.paid, o.left]), [['1', 200, 300], ['2', 350, -50]]); assert.deepEqual(x.loose.map(t => t.id), ['5', '6']);
   assert.equal(x.loans.reduce((a, o) => a + o.left, 0) - x.looseSum, p.theyOwe); assert.equal(y.loose.length, 1); assert.equal(-y.looseSum, p.iOwe);
+  assert.deepEqual(x.loans.map(o => [o.t.id, o.due]), [['1', 190], ['2', 0]]); // chưa rõ 60 + trả dư 50 trừ vào khoản cũ
+  const nhieu = L.loansOf([T('lend', 100, '2026-02-01', 'a', { id: 'moi', person: 'C' }), T('lend', 100, '2026-01-01', 'a', { id: 'cu', person: 'C' }), T('collect', 130, '2026-03-01', 'a', { id: 'tra', person: 'C' })], 'lend');
+  assert.deepEqual(nhieu.loans.map(o => [o.t.id, o.due]), [['moi', 70], ['cu', 0]]);
   assert.equal(L.linkOk({ type: 'collect', person: 'Bình' }, l[0]), false); assert.deepEqual(L.people(l), ['Bình', 'An']);
 
 // ---------- ngân sách theo kỳ ----------
