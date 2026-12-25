@@ -1,5 +1,6 @@
 import * as L from './logic.js';
-import { esc, hero, money, day, txns, srcName, newest, sheet, empty, ACT } from './core.js';
+import { $, esc, hero, money, day, txns, srcName, newest, sheet, empty, toast, save, ACT } from './core.js';
+import { S } from './db.js';
 import { txForm } from './tx.js';
 
 const SIDES = [['theyOwe', 'lend', 'collect', 'Ghi thu nợ'], ['iOwe', 'borrow', 'repay', 'Ghi trả nợ']];
@@ -44,10 +45,29 @@ export const personView = name => sheet({
       ${open.length ? `<div class="card list">${open.slice(0, LIMIT).map(({ t, due }) => `<div class="row owe"><button class="grow" data-act="tx" data-id="${esc(t.id)}"><span class="ends"><b>${day(t.date)}</b><b class="n">${money(due)}</b></span><span class="sub">${esc(srcName(t.src))}${t.note ? ' · ' + esc(t.note) : ''}</span></button><button class="link" data-act="settle" data-type="${act}" data-name="${esc(p.name)}" data-n="${due}" data-loan="${esc(t.id)}">${verb}</button></div>`).join('')}</div>` : ''}
       ${open.length > LIMIT ? `<p class="sub">Đang hiện ${LIMIT} trên ${open.length} khoản.</p>` : ''}</section>`;
     }).join('');
-    return `<div class="stack">${parts || empty('Đã trả hết.')}${p.name === 'Chưa rõ tên' ? '' : `<button class="btn alt" data-act="seePerson" data-name="${esc(p.name)}">Xem lịch sử trong Sổ</button>`}</div>`;
+    return `<div class="stack">${parts || empty('Đã trả hết.')}${p.name === 'Chưa rõ tên' ? '' : `<button class="btn alt" data-act="seePerson" data-name="${esc(p.name)}">Xem lịch sử trong Sổ</button>`}${p.name !== 'Chưa rõ tên' && others(p.name).length ? `<button class="btn alt" data-act="merge" data-name="${esc(p.name)}">Gộp tên khác vào ${esc(p.name)}</button>` : ''}</div>`;
   },
-  acts: { settle },
+  acts: { settle, merge: d => mergeForm(d.name) },
 });
+const LENT = ['lend', 'collect'];
+/** Những tên khác đang có khoản cho vay hoặc thu nợ. */
+const others = name => { const k = L.personKey({ person: name }); return L.debts(txns().filter(t => LENT.includes(t.type) && L.personKey(t) !== k)); };
+/** Coi nhiều tên là một người (chỉ phần người khác nợ mình): đổi tên trên các khoản, không xoá khoản nào. */
+function mergeForm(name) {
+  const list = others(name).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  sheet({
+    title: `Gộp vào ${name}`, f: Object.fromEntries(list.map((_, i) => [`n${i}`, true])), saveLabel: 'Gộp', foot: true,
+    view: f => `<div class="stack"><p class="sub">Các tên được đánh dấu là cùng một người với ${esc(name)}. Không khoản nào bị xoá. Khoản đã trả đủ tự ẩn khỏi Vay nợ.</p><div class="card list">${list.map((x, i) => `<label class="check"><input type="checkbox" data-f="n${i}" ${f[`n${i}`] ? 'checked' : ''}><span class="grow">${esc(x.name)}</span><span class="n">${x.theyOwe < 0 ? 'Trả dư ' : ''}${money(Math.abs(x.theyOwe))}</span></label>`).join('')}</div></div>`,
+    save: async f => {
+      const keys = new Set(list.filter((_, i) => f[`n${i}`]).map(x => L.personKey({ person: x.name })));
+      if (!keys.size) { toast('Chưa đánh dấu tên nào'); return false; }
+      const hit = t => LENT.includes(t.type) && keys.has(L.personKey(t));
+      const old = [...txns().filter(hit).map(t => ['txns', t]), ...[...S.recurring.values()].filter(hit).map(r => ['recurring', r])];
+      if (!await save(old.map(([s, x]) => [s, 'put', { ...x, person: name }]))) return false;
+      setTimeout(() => toast(`Đã gộp ${keys.size} tên vào ${name}`, 'Hoàn tác', () => save(old.map(([s, x]) => [s, 'put', x]))));
+    },
+  });
+}
 Object.assign(ACT, {
   debts: debtsView,
 });
