@@ -1,6 +1,7 @@
 import * as L from './logic.js';
-import { $, esc, hero, money, day, txns, srcName, newest, sheet, empty, toast, save, ACT } from './core.js';
+import { $, esc, hero, money, day, txns, srcName, newest, sheet, empty, toast, save, ask, ACT } from './core.js';
 import { S } from './db.js';
+import { backup } from './backup.js';
 import { txForm } from './tx.js';
 
 const SIDES = [['theyOwe', 'lend', 'collect', 'Ghi thu nợ'], ['iOwe', 'borrow', 'repay', 'Ghi trả nợ']];
@@ -45,9 +46,9 @@ export const personView = name => sheet({
       ${open.length ? `<div class="card list">${open.slice(0, LIMIT).map(({ t, due }) => `<div class="row owe"><button class="grow" data-act="tx" data-id="${esc(t.id)}"><span class="ends"><b>${day(t.date)}</b><b class="n">${money(due)}</b></span><span class="sub">${esc(srcName(t.src))}${t.note ? ' · ' + esc(t.note) : ''}</span></button><button class="link" data-act="settle" data-type="${act}" data-name="${esc(p.name)}" data-n="${due}" data-loan="${esc(t.id)}">${verb}</button></div>`).join('')}</div>` : ''}
       ${open.length > LIMIT ? `<p class="sub">Đang hiện ${LIMIT} trên ${open.length} khoản.</p>` : ''}</section>`;
     }).join('');
-    return `<div class="stack">${parts || empty('Đã trả hết.')}${p.name === 'Chưa rõ tên' ? '' : `<button class="btn alt" data-act="seePerson" data-name="${esc(p.name)}">Xem lịch sử trong Sổ</button>`}${p.name !== 'Chưa rõ tên' && others(p.name).length ? `<button class="btn alt" data-act="merge" data-name="${esc(p.name)}">Gộp tên khác vào ${esc(p.name)}</button>` : ''}</div>`;
+    return `<div class="stack">${parts || empty('Đã trả hết.')}${p.name === 'Chưa rõ tên' ? '' : `<button class="btn alt" data-act="seePerson" data-name="${esc(p.name)}">Xem lịch sử trong Sổ</button>`}${p.name !== 'Chưa rõ tên' && others(p.name).length ? `<button class="btn alt" data-act="merge" data-name="${esc(p.name)}">Gộp tên khác vào ${esc(p.name)}</button>` : ''}${p.theyOwe > 0 && p.name !== 'Chưa rõ tên' ? `<button class="btn bad" data-act="trim" data-name="${esc(p.name)}">Xoá khoản đã trả (nút tạm)</button>` : ''}</div>`;
   },
-  acts: { settle, merge: d => mergeForm(d.name) },
+  acts: { settle, merge: d => mergeForm(d.name), trim: d => trimForm(d.name) },
 });
 const LENT = ['lend', 'collect'];
 /** Những tên khác đang có khoản cho vay hoặc thu nợ. */
@@ -65,6 +66,48 @@ function mergeForm(name) {
       const old = [...txns().filter(hit).map(t => ['txns', t]), ...[...S.recurring.values()].filter(hit).map(r => ['recurring', r])];
       if (!await save(old.map(([s, x]) => [s, 'put', { ...x, person: name }]))) return false;
       setTimeout(() => toast(`Đã gộp ${keys.size} tên vào ${name}`, 'Hoàn tác', () => save(old.map(([s, x]) => [s, 'put', x]))));
+    },
+  });
+}
+// ---------- nút tạm: chỉ giữ khoản còn nợ ----------
+/**
+ * Việc cần làm khi chỉ giữ khoản còn nợ của người name. same: khoá các tên cũng là người đó.
+ * Người đó: xoá các lần thu nợ và khoản vay đã trả hết, khoản trả một phần sửa còn đúng số nợ.
+ * Người khác không còn nợ: xoá hết cho vay và thu nợ. Người khác còn nợ: giữ nguyên.
+ */
+export function trimPlan(list, name, same) {
+  const keys = new Set([L.personKey({ person: name }), ...same]), lent = list.filter(t => LENT.includes(t.type));
+  const mine = lent.filter(t => keys.has(L.personKey(t))).map(t => ({ ...t, person: name }));
+  const due = new Map(L.loansOf(mine, 'lend').loans.map(l => [l.t.id, l.due]));
+  const keep = [], del = [];
+  let total = 0;
+  for (const t of lent.filter(t => keys.has(L.personKey(t)))) {
+    const left = due.get(t.id);
+    if (t.type === 'lend' && left > 0) { total += left; keep.push({ ...t, person: name, amount: left }); } else del.push(t);
+  }
+  const rest = lent.filter(t => !keys.has(L.personKey(t))), owing = L.debts(rest).filter(p => p.theyOwe > 0), still = new Set(owing.map(p => L.personKey({ person: p.name })));
+  del.push(...rest.filter(t => !still.has(L.personKey(t))));
+  return { keep, del, total, owing };
+}
+function trimForm(name) {
+  const list = others(name).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const picked = f => list.filter((_, i) => f[`n${i}`]).map(x => L.personKey({ person: x.name }));
+  sheet({
+    title: 'Chỉ giữ khoản còn nợ', f: Object.fromEntries(list.map((_, i) => [`n${i}`, false])), saveLabel: 'Xoá', foot: true,
+    view: f => {
+      const p = trimPlan(txns(), name, picked(f)), withSrc = p.del.filter(t => t.src).length;
+      return `<div class="stack"><div class="card top"><p class="sub">${esc(name)} sẽ còn nợ</p>${hero(money(p.total))}<p class="sub">Giữ ${p.keep.length} khoản cho vay. Xoá ${p.del.length} khoản cho vay và thu nợ đã xong.${p.owing.length ? ` Giữ nguyên ${p.owing.length} người khác còn nợ.` : ''}</p>${withSrc ? `<p class="err">${withSrc} khoản sắp xoá có nguồn tiền, số dư nguồn có thể đổi.</p>` : ''}</div>
+      <button class="btn alt" data-act="backupNow">Sao lưu trước</button>
+      ${list.length ? `<section class="tight"><h2>Tên nào cũng là ${esc(name)}?</h2><p class="sub">Đánh dấu nếu tiền thu dưới tên đó là ${esc(name)} trả.</p><div class="card list">${list.map((x, i) => `<label class="check"><input type="checkbox" data-re data-f="n${i}" ${f[`n${i}`] ? 'checked' : ''}><span class="grow">${esc(x.name)}</span><span class="n">${x.theyOwe < 0 ? 'Trả dư ' : ''}${money(Math.abs(x.theyOwe))}</span></label>`).join('')}</div></section>` : ''}</div>`;
+    },
+    acts: { backupNow: () => backup() },
+    save: async f => {
+      const p = trimPlan(txns(), name, picked(f));
+      if (!p.del.length) { toast('Không có khoản nào để xoá'); return false; }
+      if (!await ask(`Xoá ${p.del.length} khoản đã trả? ${name} còn nợ ${money(p.total)}. Lịch sử các khoản này sẽ mất.`, 'Xoá', 'Giữ lại')) return false;
+      const old = [...p.del, ...p.keep.map(t => S.txns.get(t.id))];
+      if (!await save([...p.del.map(t => ['txns', 'del', t.id]), ...p.keep.map(t => ['txns', 'put', t])])) return false;
+      setTimeout(() => toast(`Đã xoá ${p.del.length} khoản`, 'Hoàn tác', () => save(old.map(t => ['txns', 'put', t]))));
     },
   });
 }

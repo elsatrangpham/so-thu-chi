@@ -435,7 +435,7 @@ test('kỳ hạn tiết kiệm: cuối tháng, năm nhuận, đoán lại kỳ h
 test('nhập CSV: khi nào cột được coi là chắc chắn', () => {
   const H = ['Id', 'Ngày', 'Nhóm', 'Số tiền', 'Đơn vị tiền tệ', 'Ghi chú', 'Ví'], R = [['1', '15/12/2026', 'Ăn', '-1000', 'VND', '', 'A']], ok = (h, r = R, o = 'dmy') => C.columnsSure(h, r, C.guessColumns(h), o);
   assert(ok(H)); assert(!ok(H, R, '')); assert(!ok(H, [])); assert(!ok(H, [['1', 'abc', 'Ăn', '-1000', 'VND', '', 'A']])); assert(!ok(H, [['1', '15/12/2026', 'Ăn', 'x', 'VND', '', 'A']]));
-  assert(!ok(H.with(3, 'Số tiền gốc'))); assert(!ok(H.with(5, 'Date'))); assert(!ok(H.with(2, 'Linh tinh')));
+  assert(!ok(H.with(3, 'Số tiền gốc'))); assert(!ok(H.with(5, 'Date'))); assert(!ok(H.with(2, 'Na tinh')));
 });
 test('nhập CSV: nhóm nào phải hỏi lại', () => {
   for (const n of ['Cho vay', 'Trả nợ', 'Vay mẹ', 'Nợ quán', 'Tiền chuyển đi', 'Rút tiền ATM', 'Chưa có nhóm', 'Loan']) assert(C.kindToCheck(n), n);
