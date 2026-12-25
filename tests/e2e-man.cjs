@@ -67,9 +67,9 @@ const D = process.env.OUT || '/tmp/so-thu-chi-man/', BASE = process.env.BASE || 
 
   // ---- Sổ
   await seed(); await tab('book'); t = await main(); assert(t.includes('Hôm nay, 23/12') && t.includes('Hôm qua, 22/12') && t.includes('Thứ Năm, 10/12')); assert.equal(t.split('cà phê').length, 1, 'ghi chú trùng tên nhóm thì ẩn');
-  assert(/Số dư [\d.]+ đ/.test(t), t); assert(await p.locator('#book .day small').count() > 0); assert.equal(await p.locator('.bal .n').count(), 2); const hs = await p.locator('#book .row').evaluateAll(l => l.map(e => e.getBoundingClientRect().height)); assert(Math.max(...hs) < 66, 'dòng phụ chỉ một hàng ' + hs);
+  assert.equal(await p.locator('#book .day small').count(), 0); assert.equal(await p.locator('.bal .n').count(), 2); const hs = await p.locator('#book .row').evaluateAll(l => l.map(e => e.getBoundingClientRect().height)); assert(Math.max(...hs) < 66, 'dòng phụ chỉ một hàng ' + hs);
   const src = async v => { await p.click('[data-act=filterForm]'); await p.locator('dialog [data-f=src]').selectOption(v); await p.click('dialog .gobar [data-act=save]'); };
-  await src('nh'); assert(/Số dư [\d.]+ đ\s*[^\n]*Chuyển tiền −200.000 đ/.test(await main()), await main()); await p.click('.fil [data-k=src]'); await p.locator('main select[data-ch=month]').selectOption('u:all'); assert((await main()).includes('Thứ Ba, 23/12/2025')); await p.click('text=Về xem theo tháng');
+  await src('nh'); assert.equal(await p.locator('#book .day small').count(), 0); await p.click('.fil [data-k=src]'); await p.locator('main select[data-ch=month]').selectOption('u:all'); assert((await main()).includes('Thứ Ba, 23/12/2025')); await p.click('text=Về xem theo tháng');
   // lịch ẩn sẵn, app nhớ lựa chọn của người dùng
   assert.equal(await p.locator('.cal').count(), 0); await p.click('[aria-label="Hiện lịch"]'); await p.waitForSelector('.cal'); await p.reload(); await tab('book'); await p.waitForSelector('.cal'); await p.click('[aria-label="Ẩn lịch"]'); await p.waitForFunction(() => !document.querySelector('.cal')); await p.reload(); await tab('book'); assert.equal(await p.locator('.cal').count(), 0); await p.click('[aria-label="Hiện lịch"]'); await p.waitForSelector('.cal');
   for (const [W, H] of [[390, 664], [390, 844], [320, 568]]) for (const day of ['2026-12-10', '2026-12-23', '2026-12-28']) {

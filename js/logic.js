@@ -138,10 +138,10 @@ export function debts(txns) {
   return [...people.values()];
 }
 
-/** Thu trừ chi từng ngày, cùng cách tính với báo cáo. Ngày không có thu chi thì không có trong Map. */
+/** Tổng tiền vào trừ tiền ra từng ngày: thu chi và vay nợ. Chuyển giữa các nguồn không tính, khoản không tính báo cáo cũng vậy. */
 export function dayNets(txns) {
   const m = new Map();
-  for (const t of txns) if ((t.type === 'in' || t.type === 'out') && !t.excl) m.set(t.date, (m.get(t.date) || 0) + (t.type === 'in' ? t.amount : -t.amount));
+  for (const t of txns) if (t.type !== 'xfer' && !t.excl) m.set(t.date, (m.get(t.date) || 0) + (PLUS.has(t.type) ? t.amount : -t.amount));
   return m;
 }
 /** Các ngày trên lịch tháng, bắt đầu từ thứ hai, đủ tuần. */
